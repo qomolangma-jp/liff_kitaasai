@@ -52,7 +52,8 @@ var APP_CONFIG = (function buildConfig() {
       attendanceAnswers: get("SHEET_ATTENDANCE_ANSWERS", "answers"),
       safetyCheckSettings: get("SHEET_SAFETY_CHECK_SETTINGS", "survey_settings"),
       safetyCheckResponses: get("SHEET_SAFETY_CHECK_RESPONSES", "survey_responses"),
-      safetyCheckAccessLog: get("SHEET_SAFETY_CHECK_ACCESS_LOG", "survey_access_log")
+      safetyCheckAccessLog: get("SHEET_SAFETY_CHECK_ACCESS_LOG", "survey_access_log"),
+      publicViewBoard: get("SHEET_PUBLIC_VIEW_BOARD", "閲覧状況一覧") // ★追加
     },
     registration: {
       formUrl: getRequired("REGISTER_FORM_URL")
