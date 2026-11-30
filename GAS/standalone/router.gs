@@ -103,7 +103,7 @@ function routeGet(action, e) {
 
     case "notice_months":
       return okResponse(action, {
-        months: handleGetNoticeMonths({
+        months: handleGetArchiveMonths({
           userId: p.user_id || p.uid || "",
           displayName: p.display_name || "",
           pictureUrl: p.picture_url || ""

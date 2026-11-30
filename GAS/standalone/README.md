@@ -113,6 +113,13 @@ GET:
 - action=attendance_question&qid=EVENT_ID&uid=LINE_USER_ID
 - action=member_profile_get&line_id=LINE_USER_ID
 
+The notice actions read `ymd` (or `date`) and `type` from the configured
+`SHEET_NOTICE_ITEMS` sheet. `notice_months` and `notice_bootstrap` return
+months containing items visible to the requesting user; distribution items
+are public, while notice items require `can_view_notice`. Changes to notice
+data may take up to three minutes to appear due to caching. Deploy a new GAS
+web app version after updating the standalone scripts.
+
 POST:
 
 - action=bookroom_submit

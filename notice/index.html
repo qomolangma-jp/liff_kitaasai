@@ -123,6 +123,14 @@
 			</div>
 		</section>
 
+		<section id="errorScreen" class="hidden app-screen app-screen--centered">
+			<div class="app-status-card app-status-card--danger">
+				<h2 class="app-status-card__title">データを取得できませんでした</h2>
+				<p class="app-status-card__text">通信状況を確認し、もう一度お試しください。解決しない場合は管理者へお問い合わせください。</p>
+				<button id="retryButton" type="button" class="app-cta app-cta--warning mt-4">再読み込み</button>
+			</div>
+		</section>
+
 		<section id="app" class="hidden app-screen">
 			<div class="app-section">
 				<article class="app-card app-card--soft">
@@ -229,6 +237,8 @@
 			loadingMessage: document.getElementById('loadingMessage'),
 			notRegisteredScreen: document.getElementById('notRegisteredScreen'),
 			suspendedScreen: document.getElementById('suspendedScreen'),
+			errorScreen: document.getElementById('errorScreen'),
+			retryButton: document.getElementById('retryButton'),
 			app: document.getElementById('app'),
 			userAvatar: document.getElementById('userAvatar'),
 			userName: document.getElementById('userName'),
@@ -286,19 +296,17 @@
 		}
 
 		function getSelectableArchiveMonths() {
-			const months = state.availableArchiveMonths.length > 0
-				? state.availableArchiveMonths
-				: [getCurrentYm()];
-			return Array.from(new Set(months)).sort((a, b) => (a < b ? 1 : -1));
+			return state.availableArchiveMonths;
 		}
 
 		function refreshArchiveSelector() {
 			const months = getSelectableArchiveMonths();
-			if (!months.length) return;
 			const current = el.archiveMonthSelect.value || months[0];
 			el.archiveMonthSelect.innerHTML = months
 				.map((ym) => `<option value="${ym}">${formatYmToJa(ym)}</option>`)
 				.join('');
+			el.archiveMonthSelect.disabled = months.length === 0;
+			if (!months.length) return;
 			if (months.includes(current)) {
 				el.archiveMonthSelect.value = current;
 			} else {
@@ -307,6 +315,7 @@
 		}
 
 		function switchMainState(next) {
+			el.errorScreen.classList.toggle('hidden', next !== 'error');
 			AppUi.setScreenState({
 				loading: el.loading,
 				notRegistered: el.notRegisteredScreen,
@@ -427,7 +436,13 @@
 				credentials: 'omit'
 			});
 			if (!res.ok) throw new Error(`GET failed: ${res.status}`);
-			return res.json();
+			const data = await res.json();
+			if (data && data.ok === false) {
+				const error = new Error(data.error?.details || data.error?.message || 'GAS request failed');
+				error.responseMessage = data.error?.message;
+				throw error;
+			}
+			return data;
 		}
 
 		async function gasPost(payload = {}) {
@@ -605,6 +620,9 @@
 			});
 
 			const data = raw && raw.data ? raw.data : raw;
+			if (!data || !data.member || !Array.isArray(data.items)) {
+				throw new Error('Notice bootstrap response did not contain member and items');
+			}
 			const member = normalizeMemberPayload(data && data.member ? data.member : raw, profile);
 			const rows = extractMonthlyItemRows(data && data.items ? data.items : data);
 			const items = rows
@@ -787,7 +805,8 @@
 
 		async function ensureArchiveLoaded() {
 			if (state.archiveLoaded) return;
-			const ym = el.archiveMonthSelect.value || getCurrentYm();
+			const ym = el.archiveMonthSelect.value;
+			if (!ym) return;
 			try {
 				await loadArchiveForMonth(ym, { showInlineLoading: true });
 			} catch (error) {
@@ -802,7 +821,8 @@
 			if (state.archiveLoaded) return;
 			const runner = async () => {
 				if (state.archiveLoaded) return;
-				const ym = el.archiveMonthSelect.value || getCurrentYm();
+				const ym = el.archiveMonthSelect.value;
+				if (!ym) return;
 				try {
 					await loadArchiveForMonth(ym, { showInlineLoading: false });
 				} catch (_) {
@@ -959,6 +979,7 @@
 				setupArchiveSelector();
 				setupDevPanel();
 				bindCardClickEvents();
+				el.retryButton.addEventListener('click', () => initApp(true));
 				initialized = true;
 			} else if (!isRefresh) {
 				setupDevPanel();
@@ -984,17 +1005,17 @@
 				const ym = getCurrentYm();
 				setLoadingMessage('住民名簿と照合中...');
 				if (state.isLocalMode) {
-					const currentItemsPromise = fetchMonthlyItems(ym);
 					state.member = await fetchMemberProfile();
 					setLoadingMessage('今月の回覧データを取得中...');
-					state.currentItems = await currentItemsPromise;
+					state.currentItems = await fetchMonthlyItems(ym);
 					setAvailableArchiveMonths(await fetchNoticeMonths());
 				} else {
 					let bootstrap = null;
 					try {
 						bootstrap = await fetchNoticeBootstrap(ym);
-					} catch (_) {
-						// Fallback to legacy separate calls when unified endpoint is unavailable.
+					} catch (error) {
+						if (error.responseMessage !== 'Unknown GET action') throw error;
+						console.warn('Notice bootstrap is unavailable; using separate requests.', error);
 					}
 
 					if (bootstrap) {
@@ -1006,10 +1027,9 @@
 							setAvailableArchiveMonths(await fetchNoticeMonths());
 						}
 					} else {
-						const currentItemsPromise = fetchMonthlyItems(ym);
 						state.member = await fetchMemberProfile();
 						setLoadingMessage('今月の回覧データを取得中...');
-						state.currentItems = await currentItemsPromise;
+						state.currentItems = await fetchMonthlyItems(ym);
 						setAvailableArchiveMonths(await fetchNoticeMonths());
 					}
 				}
@@ -1021,7 +1041,10 @@
 				setLoadingMessage('今月の回覧データを取得中...');
 				renderCurrentItems(state.currentItems, ym);
 				refreshArchiveSelector();
-				renderEmpty(el.archiveList, 'バックナンバーを見ると読み込みます');
+				renderEmpty(el.archiveList, state.availableArchiveMonths.length
+					? 'バックナンバーを見ると読み込みます'
+					: '閲覧できるバックナンバーはありません');
+				el.archiveMonthLabel.textContent = '-';
 				state.archiveLoaded = false;
 
 				switchMainState('app');
@@ -1029,10 +1052,7 @@
 				prefetchArchiveSilently();
 			} catch (error) {
 				console.error(error);
-				switchMainState('app');
-				renderCurrentItems([], getCurrentYm());
-				renderArchiveItems([], el.archiveMonthSelect.value || getCurrentYm());
-				showToast('初期化中にエラーが発生しました', 'error');
+				switchMainState('error');
 			}
 		}
 
