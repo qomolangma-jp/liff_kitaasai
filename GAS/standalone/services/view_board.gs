@@ -272,9 +272,11 @@ function syncPublicViewBoard() {
     }
 
     if (dataRows.length > 0) {
-      // テキスト書式(@)のAPI呼び出しを7回から2回に集約して高速化
-      viewSheet.getRange(2, 6, dataRows.length, 2).setNumberFormat("@");  // F〜G列 (6〜7列目)
-      viewSheet.getRange(2, 10, dataRows.length, 5).setNumberFormat("@"); // J〜N列 (10〜14列目)
+      // Sheetsの列操作制約に合わせ、各列を個別にプレーンテキスト書式へ設定する。
+      var textColumns = [6, 7, 10, 11, 12, 13, 14];
+      for (var textColIdx = 0; textColIdx < textColumns.length; textColIdx++) {
+        viewSheet.getRange(2, textColumns[textColIdx], dataRows.length, 1).setNumberFormat("@");
+      }
       viewSheet.getRange(2, 1, dataRows.length, outputHeader.length).setValues(dataRows);
     }
 
