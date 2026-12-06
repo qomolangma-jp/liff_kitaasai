@@ -203,7 +203,7 @@ function syncPublicViewBoard() {
     // 4. データ行の組み立て
     var outputHeader = [
       "班", "氏名", "区分", "配布希望", "状況判定",
-      "最終安否確認", "最終回覧閲覧", "経過日数", "最新の操作内容",
+      "最終安否確認", "最終回覧閲覧", "最終操作日時", "経過日数", "最新の操作内容",
       "履歴1（最新）", "履歴2", "履歴3", "履歴4", "履歴5"
     ];
 
@@ -237,6 +237,7 @@ function syncPublicViewBoard() {
 
       var safetyStr = m.lastSafetyParts ? m.lastSafetyParts.display : "-";
       var noticeStr = m.lastNoticeParts ? m.lastNoticeParts.display : "-";
+      var latestStr = m.lastAnyParts ? m.lastAnyParts.display : "-";
 
       var h1 = m.history[0] ? m.history[0].text : "-";
       var h2 = m.history[1] ? m.history[1].text : "-";
@@ -246,7 +247,7 @@ function syncPublicViewBoard() {
 
       dataRows.push([
         m.group, m.name, m.roleLabel, m.digitalLabel, badge,
-        safetyStr, noticeStr, elapsedDays, m.lastActionDesc,
+        safetyStr, noticeStr, latestStr, elapsedDays, m.lastActionDesc,
         h1, h2, h3, h4, h5
       ]);
     });
@@ -273,7 +274,7 @@ function syncPublicViewBoard() {
 
     if (dataRows.length > 0) {
       // Sheetsの列操作制約に合わせ、各列を個別にプレーンテキスト書式へ設定する。
-      var textColumns = [6, 7, 10, 11, 12, 13, 14];
+      var textColumns = [6, 7, 8, 11, 12, 13, 14, 15];
       for (var textColIdx = 0; textColIdx < textColumns.length; textColIdx++) {
         viewSheet.getRange(2, textColumns[textColIdx], dataRows.length, 1).setNumberFormat("@");
       }
