@@ -203,7 +203,7 @@ function syncPublicViewBoard() {
     // 4. データ行の組み立て
     var outputHeader = [
       "班", "氏名", "区分", "配布希望", "状況判定",
-      "最終安否確認", "最終回覧閲覧", "最終操作日時", "経過日数", "最新の操作内容",
+      "最終チェック日時", "最終安否確認", "最終回覧閲覧", "経過日数", "最新の操作内容",
       "履歴1（最新）", "履歴2", "履歴3", "履歴4", "履歴5"
     ];
 
@@ -247,7 +247,7 @@ function syncPublicViewBoard() {
 
       dataRows.push([
         m.group, m.name, m.roleLabel, m.digitalLabel, badge,
-        safetyStr, noticeStr, latestStr, elapsedDays, m.lastActionDesc,
+        latestStr, safetyStr, noticeStr, elapsedDays, m.lastActionDesc,
         h1, h2, h3, h4, h5
       ]);
     });
