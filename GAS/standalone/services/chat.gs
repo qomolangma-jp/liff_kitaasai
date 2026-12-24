@@ -475,7 +475,7 @@ function notifyChatAdmins_(chatRows, requestId) {
     var info = loadUsersMapAndChatAdmins_();
     if (!info.chatAdminIds || info.chatAdminIds.length === 0) return true;
 
-    var adminToolUrl = "https://liff.line.me/2011489610-RLTQpxne";
+    var adminToolUrl = "https://liff.line.me/2008962357-LDkL9glV";
 
     chatRows.forEach(function (row) {
       var senderDisplay = (row.name && row.name !== "Nodata")

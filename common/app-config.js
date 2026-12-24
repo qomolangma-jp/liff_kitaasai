@@ -19,6 +19,11 @@
       liffId: "2008962357-BPpzfTB9",
       gasUrl: SHARED_GAS_URL
     },
+    chatAdmin: {
+      liffId: "2008962357-LDkL9glV",
+      gasUrl: SHARED_GAS_URL,
+    },
+
   };
 
   function getPageConfig(pageKey) {
