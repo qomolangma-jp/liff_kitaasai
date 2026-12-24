@@ -35,7 +35,8 @@ var APP_CONFIG = (function buildConfig() {
       bookroom: get("SS_BOOKROOM_ID", ""),
       chat: get("SS_CHAT_ID", get("SS_BOOKROOM_ID", "")),
       notice: get("SS_NOTICE_ID", ""),
-      attendance: get("SS_ATTENDANCE_ID", "")
+      attendance: get("SS_ATTENDANCE_ID", ""),
+      viewBoard: get("SS_VIEW_ID", get("SS_NOTICE_ID", "")) // ★追加（未設定時はnoticeにフォールバック）
     },
     sheets: {
       memberMain: get("SHEET_MEMBER_MAIN", "users"),
@@ -56,7 +57,7 @@ var APP_CONFIG = (function buildConfig() {
       publicViewBoard: get("SHEET_PUBLIC_VIEW_BOARD", "閲覧状況一覧") // ★追加
     },
     registration: {
-      formUrl: getRequired("REGISTER_FORM_URL")
+      formUrl: get("REGISTER_FORM_URL", "https://liff.line.me/2008962357-ePaQmDO9")
     },
     push: {
       historySpreadsheetId: get("HISTORY_SS_ID", ""),
