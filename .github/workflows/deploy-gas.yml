@@ -5,14 +5,14 @@ on:
     branches:
       - main # デフォルトブランチが master の場合は変更してください
     paths:
-      - "GAS/standalone/**" # GASフォルダ内に変更があった時だけ実行
+      - "GAS/**" # GASフォルダ内に変更があった時だけ実行
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: GAS/standalone
+        working-directory: GAS
 
     steps:
       - name: Checkout repository
