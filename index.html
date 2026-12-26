@@ -291,6 +291,16 @@
       .row-flex.keep-row-on-mobile .half { min-width: 0; }
     }
   </style>
+  <style>
+    .family-settings { margin-top: 24px; padding: 16px; border: 1px solid #d1fae5; border-radius: 18px; background: #f0fdf4; }
+    .family-settings h2, .family-settings h3 { color: #065f46; }
+    .family-settings__row, .family-child { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .family-settings__row > * { flex: 1; min-width: 120px; }
+    .family-child { justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #d1fae5; }
+    .family-settings button, .family-settings a { min-height: 42px; padding: 9px 12px; border: 0; border-radius: 12px; background: #047857; color: #fff; font: inherit; font-weight: 700; text-align: center; }
+    .family-settings [role="alert"] { color: #9a3412; font-weight: 700; }
+    .family-settings .family-error { color: #b91c1c; }
+  </style>
 </head>
 <body>
   <div id="loading-overlay">
@@ -382,17 +392,67 @@
       <button type="button" id="submitBtn" onclick="submitData()">登録する</button>
       <div id="status"></div>
     </form>
+    <section id="familySettings" class="family-settings" hidden aria-labelledby="familySettingsTitle">
+      <h2 id="familySettingsTitle">家族・子供会設定</h2>
+      <p id="familyMembers" aria-live="polite"></p>
+      <p id="familyWarning" role="alert" hidden>世帯内で配布希望が異なります。配布方法を確認してください。</p>
+      <div class="family-settings__row">
+        <button type="button" id="inviteCreate">家族連携コードを発行</button>
+        <input id="inviteCodeOut" type="text" readonly aria-label="発行した家族連携コード">
+      </div>
+      <div class="family-settings__row">
+        <label for="inviteCodeIn">家族から受け取ったコード</label>
+        <input id="inviteCodeIn" type="text" autocomplete="off">
+        <button type="button" id="inviteJoin">家族を連携</button>
+      </div>
+      <h3>子供会名簿</h3>
+      <div id="childrenList" aria-live="polite"></div>
+      <div class="family-settings__row">
+        <label for="childName">氏名</label>
+        <input id="childName" type="text" maxlength="100">
+      </div>
+      <div class="family-settings__row" aria-label="生年月日">
+        <label for="birthYear">生年月日</label>
+        <select id="birthYear" aria-label="生年月日（年）"></select>
+        <select id="birthMonth" aria-label="生年月日（月）"></select>
+        <select id="birthDay" aria-label="生年月日（日）"></select>
+      </div>
+      <div class="family-settings__row">
+        <button type="button" id="childSave">子供を追加</button>
+        <button type="button" id="childCancel" hidden>編集をキャンセル</button>
+      </div>
+      <p id="familyStatus" role="status" aria-live="polite"></p>
+      <a id="distributionLink" href="./distribution/" hidden>配布物削減管理</a>
+    </section>
     </div>
   </div>
 
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="./common/app-config.js"></script>
+  <script src="./common/family-settings.js"></script>
   <script>
     // ※ ご自身の公開URLに変更してください
 
     const PAGE_CONFIG = (window.AppConfig && window.AppConfig.getRequiredPageConfig('profile')) || {};
     const LIFF_ID = PAGE_CONFIG.liffId;
     const GAS_URL = PAGE_CONFIG.gasUrl;
+
+    async function postMemberRequest(action, fields, token) {
+      const response = await fetch(GAS_URL, {
+        method: 'POST',
+        body: JSON.stringify({ ...(fields || {}), action, liff_token: token })
+      });
+      const result = await response.json();
+      if (!response.ok || result.ok === false) {
+        const error = result.error || {};
+        if (error.message === 'Unknown POST action') {
+          throw new Error('GASに必要なAPIが反映されていません。管理者にWebアプリの再デプロイを依頼してください。');
+        }
+        const message = error.message || result.message || `通信エラー (${response.status})`;
+        throw new Error(error.details && error.details !== message ? `${message}: ${error.details}` : message);
+      }
+      return result.data || result;
+    }
 
     function isLocalEnvironment() {
       return window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
@@ -607,30 +667,29 @@
         const overlay = document.getElementById('loading-overlay');
         overlay.classList.add('visible');
         const profile = await liff.getProfile();
-        
-        // GASから既存データを取得
-        const response = await fetch(`${GAS_URL}?line_id=${profile.userId}`);
-        const result = await response.json();
+        const token = liff.getAccessToken();
+        const self = await postMemberRequest('member_self_get', {}, token);
 
-        // 取得したデータをフォームに自動反映
-        console.log("GAS取得データ:", result); // ← 開発者ツールで確認
-        if (result) {
-          Object.keys(result).forEach(key => {
+        if (self.registered && self.profile) {
+          Object.keys(self.profile).forEach(key => {
             const elements = document.getElementsByName(key);
             if (elements.length > 0) {
               const el = elements[0];
               if (el.type === 'radio') {
-                const radio = document.querySelector(`input[name="${key}"][value="${result[key]}"]`);
+                const radio = document.querySelector(`input[name="${key}"][value="${self.profile[key]}"]`);
                 if (radio) radio.checked = true;
               } else if (el.type === 'checkbox') {
-                applyCheckboxValues(key, result[key]);
+                applyCheckboxValues(key, self.profile[key]);
               } else {
-                el.value = result[key];
+                el.value = self.profile[key];
               }
             }
           });
 
-          renderOfficerBadges(result.officer);
+          renderOfficerBadges(self.profile.role);
+          document.getElementById('familySettings').hidden = false;
+          document.getElementById('distributionLink').hidden = !self.can_view_distribution;
+          await FamilySettings.init(GAS_URL, () => liff.getAccessToken());
         } else {
           renderOfficerBadges('');
         }
@@ -678,7 +737,7 @@
 
         // フォーム内のすべての input, select, textarea からデータを自動収集
         const data = {
-          line_id: profile.userId,
+          action: 'member_profile_upsert',
           line_name: profile.displayName,
           liff_token: isLocalEnvironment() ? "LOCAL_TEST_TOKEN" : (liff.getAccessToken() || "")
         };
@@ -717,20 +776,15 @@
             body: JSON.stringify(data)
           });
           const result = await response.json();
-          if (result.status === 'success') {
-            showModal({
-              title: '登録完了',
-              message: '登録が完了しました。',
-              type: 'success',
-              onClose: () => liff.closeWindow()
-            });
-          } else {
-            showModal({
-              title: '送信エラー',
-              message: 'エラーが発生しました: ' + result.message,
-              type: 'error'
-            });
+          if (!response.ok || result.status !== 'success') {
+            throw new Error((result.error && result.error.message) || result.message || `通信エラー (${response.status})`);
           }
+          showModal({
+            title: '登録完了',
+            message: '登録が完了しました。',
+            type: 'success',
+            onClose: () => liff.closeWindow()
+          });
         }
       } catch (err) {
         showModal({

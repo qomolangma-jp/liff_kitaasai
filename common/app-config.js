@@ -1,9 +1,14 @@
 (function (global) {
   var SHARED_GAS_URL = "https://script.google.com/macros/s/AKfycbzBGrqCSgNJGRuSuYeWwS4_DGzQJ46YJ0yVXRjEUKbejZyr9q5tmyGPhTSwjw6fHNU/exec";
+  var PROFILE_LIFF_ID = "2008962357-ePaQmDO9";
 
   var PAGE_CONFIGS = {
     profile: {
-      liffId: "2008962357-ePaQmDO9",
+      liffId: PROFILE_LIFF_ID,
+      gasUrl: SHARED_GAS_URL
+    },
+    distribution: {
+      liffId: PROFILE_LIFF_ID,
       gasUrl: SHARED_GAS_URL
     },
     bookroom: {

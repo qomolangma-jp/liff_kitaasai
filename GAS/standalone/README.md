@@ -17,6 +17,7 @@ This folder contains a standalone Google Apps Script design that treats multiple
 - response.gs: JSON response helpers
 - gateway_sheets.gs: Spreadsheet gateway and header mapping
 - services/member.gs: member check and profile upsert
+- services/distribution.gs: family links, children and distribution management
 - services/bookroom.gs: reservation list and submit
 - services/chat.gs: LINE webhook and postback processing
 - services/line-push.gs: LINE multicast push sender for library calls
@@ -47,6 +48,7 @@ Set these before deployment:
 - WEBHOOK_SECRET (optional but recommended)
 - LINE_SIGNATURE_VERIFY_REQUIRED (default: false)
 - LIFF_TOKEN_VERIFY_ENABLED (true/false)
+- MEMBER_LINE_LOGIN_CHANNEL_ID (LINE Login channel used by the profile LIFF)
 - REGISTER_FORM_URL
 - LIFF_SAFETY_CHECK_APP_ID (required unless LIFF_SAFETY_CHECK_BASE_URL or LIFF_BASE_URL is set)
 
@@ -111,7 +113,7 @@ GET:
 - action=notice_months&user_id=LINE_USER_ID
 - action=get_monthly_items&ym=YYYY-MM
 - action=attendance_question&qid=EVENT_ID&uid=LINE_USER_ID
-- action=member_profile_get&line_id=LINE_USER_ID
+- action=member_profile_get&line_id=LINE_USER_ID (disabled; use POST member_self_get)
 
 The notice actions read `ymd` (or `date`) and `type` from the configured
 `SHEET_NOTICE_ITEMS` sheet. `notice_months` and `notice_bootstrap` return
@@ -126,8 +128,46 @@ POST:
 - action=line_webhook
 - action=attendance_answer
 - action=member_profile_upsert
+- action=member_self_get, family_invite_create, family_link, family_get
+- action=children_list, children_save, children_delete
+- action=distribution_list, distribution_confirm
 - action=log
 - action=diagnostics_write
+
+Family and distribution actions require a valid LIFF access token. The server verifies
+the token against `MEMBER_LINE_LOGIN_CHANNEL_ID` and obtains the LINE user ID from
+LINE; a client-supplied `line_id` is never used as the authenticated identity.
+`member_profile_upsert` uses the same verification and only updates self-editable
+profile fields. The former unauthenticated `GET member_profile_get` is disabled.
+
+Create the following tabs manually in the spreadsheet configured by `SS_MEMBER_ID`;
+the service does not create them. Preserve existing `users` columns and data, adding
+`family_id` if it is missing:
+
+- `children` (or `SHEET_CHILDREN`): `child_id`, `family_id`, `group`, `name`,
+  `birth_date`, `updated_by`, `updated_at`
+- `distribution_history` (or `SHEET_DISTRIBUTION_HISTORY`): `target_month`,
+  `confirmed_at`, `total_reduction`, `group_1` through `group_15`, `note`
+
+The `users` tab must include `created_at`, `line_id`, `line_name`, `name_1st`,
+`name_2nd`, `kana_1st`, `kana_2nd`, `group`, `address`, `is_digital`, `role`,
+`other`, `family_id` and `updated_at`. New sheets are resolved by exact name and
+will not fall back to another tab.
+
+`distribution_list` is restricted by the server to `班長` (own group) or `マスター`
+(all groups); monthly confirmation is master-only and idempotent by `target_month`.
+The monthly trigger is not installed automatically. Run `installDistributionMonthlyTrigger`
+only after reviewing the target project and existing triggers. `sendDistributionLaunchNotice`
+uses `DISTRIBUTION_LAUNCH_MESSAGE` and `PUSH_DRY_RUN` (default `true`); inspect a
+dry-run result before authorizing any real LINE send.
+
+`is_digital="3"` is now included in the digital push filter because this preference
+includes LINE delivery. Safety-check self-registration no longer overwrites an
+existing member record and only accepts groups 1 through 15.
+
+The profile and distribution pages share the existing profile LIFF ID; the static
+host must serve the new `/distribution/` path under that LIFF endpoint, with the
+`profile` scope enabled. Confirm the LIFF endpoint and routing before publishing.
 
 Diagnostics:
 

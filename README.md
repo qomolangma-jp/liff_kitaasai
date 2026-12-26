@@ -133,8 +133,11 @@ GASウェブアプリの入口は `doGet` と `doPost` で、`action` によっ�
 | HTTP | `action` | 用途 |
 | --- | --- | --- |
 | GET | `member_check` | LINEユーザーの名簿登録状態を確認 |
-| GET | `member_profile_get` | LINEユーザーIDでプロフィールを取得 |
-| POST | `member_profile_upsert` | プロフィールを登録・更新 |
+| POST | `member_self_get` | LIFFアクセストークンで本人のプロフィールを取得 |
+| POST | `member_profile_upsert` | 検証済み本人のプロフィールを登録・更新 |
+| POST | `family_invite_create` / `family_link` / `family_get` | 家族連携 |
+| POST | `children_list` / `children_save` / `children_delete` | 世帯の子供情報を管理 |
+| POST | `distribution_list` / `distribution_confirm` | 権限別の配布物一覧と月次確定 |
 | GET | `bookroom_list` | 予約一覧を取得（指定がないGETの既定動作） |
 | POST | `bookroom_submit` | 公民館予約を申し込む |
 | GET | `notice_bootstrap` | 回覧板初期表示用の情報を取得 |

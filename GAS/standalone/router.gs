@@ -19,7 +19,7 @@ function routeRequest(method, e, payload) {
       method: method,
       status: "ok",
       latencyMs: new Date().getTime() - startedAt.getTime(),
-      userId: getUserIdFromRequest(e, payload)
+      userId: getUserIdFromRequest(e, payload, action)
     });
 
     return result;
@@ -30,7 +30,7 @@ function routeRequest(method, e, payload) {
         method: method,
         status: "error",
         latencyMs: new Date().getTime() - startedAt.getTime(),
-        userId: getUserIdFromRequest(e, payload),
+        userId: getUserIdFromRequest(e, payload, action),
         errorMessage: String(err)
       });
     } catch (logErr) {
@@ -116,7 +116,7 @@ function routeGet(action, e) {
       }), callback);
 
     case "member_profile_get":
-      return jsonResponse(handleMemberProfileGet({ lineId: p.line_id || "" }), callback);
+      return errorResponse(action, "Use authenticated member_self_get", "", callback);
 
     case "safety_check":
       return jsonResponse(handleSafetyCheckOpen({
@@ -158,8 +158,41 @@ function routeGet(action, e) {
 
 function routePost(action, e, payload) {
   var callback = getRequestCallback(e, payload);
+  var verifiedActions = [
+    "member_self_get", "family_invite_create", "family_link", "family_get",
+    "children_list", "children_save", "children_delete", "distribution_list",
+    "distribution_confirm", "member_profile_upsert"
+  ];
+  if (verifiedActions.indexOf(action) >= 0) delete payload._verifiedLineUserId;
 
   switch (action) {
+    case "member_self_get":
+    case "family_invite_create":
+    case "family_link":
+    case "family_get":
+    case "children_list":
+    case "children_save":
+    case "children_delete":
+    case "distribution_list":
+    case "distribution_confirm": {
+      var memberUserId = verifyLineAccessToken_(payload.liff_token, "MEMBER_LINE_LOGIN_CHANNEL_ID");
+      if (!memberUserId) return errorResponse(action, "Invalid LIFF token", "", callback);
+      payload._verifiedLineUserId = memberUserId;
+      var data;
+      switch (action) {
+        case "member_self_get": data = getMemberSelf_(memberUserId); break;
+        case "family_invite_create": data = createFamilyInvite_(memberUserId); break;
+        case "family_link": data = linkFamily_(memberUserId, payload.invite_code); break;
+        case "family_get": data = getFamily_(memberUserId); break;
+        case "children_list": data = listChildren_(memberUserId); break;
+        case "children_save": data = saveChild_(memberUserId, payload); break;
+        case "children_delete": data = deleteChild_(memberUserId, payload.child_id); break;
+        case "distribution_list": data = listDistribution_(memberUserId, payload); break;
+        case "distribution_confirm": data = confirmDistributionForUser_(memberUserId, payload); break;
+      }
+      return okResponse(action, data, callback);
+    }
+
     case "diagnostics_write":
       return jsonResponse(handleDiagnosticsWrite(payload), callback);
 
@@ -245,10 +278,12 @@ function routePost(action, e, payload) {
       return jsonResponse(handleAttendanceAnswer(payload), callback);
 
     case "member_profile_upsert":
-      if (!verifyLiffToken(payload.liff_token)) {
-        return errorResponse(action, "Invalid LIFF token", "");
+      var profileUserId = verifyLineAccessToken_(payload.liff_token, "MEMBER_LINE_LOGIN_CHANNEL_ID");
+      if (!profileUserId) {
+        return errorResponse(action, "Invalid LIFF token", "", callback);
       }
-      return jsonResponse(handleMemberProfileUpsert(payload), callback);
+      payload._verifiedLineUserId = profileUserId;
+      return jsonResponse(handleMemberProfileUpsert(payload, profileUserId), callback);
 
     case "log":
       return jsonResponse(handleClientLog(payload), callback);
@@ -308,9 +343,15 @@ function routePost(action, e, payload) {
   }
 }
 
-function getUserIdFromRequest(e, payload) {
+function getUserIdFromRequest(e, payload, action) {
   var p = (e && e.parameter) ? e.parameter : {};
   var body = payload || {};
+  var verifiedActions = [
+    "member_self_get", "family_invite_create", "family_link", "family_get",
+    "children_list", "children_save", "children_delete", "distribution_list",
+    "distribution_confirm", "member_profile_upsert"
+  ];
+  if (verifiedActions.indexOf(action) >= 0) return String(body._verifiedLineUserId || "");
   return String(
     p.user_id || p.uid || p.line_id ||
     body.user_id || body.uid || body.line_id || body.lineId || body.adminUserId || ""

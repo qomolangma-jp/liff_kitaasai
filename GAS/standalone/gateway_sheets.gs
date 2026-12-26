@@ -58,6 +58,16 @@ function getSheetOrThrow(spreadsheetId, sheetName) {
   return sheet;
 }
 
+function getSheetOrThrowExact(spreadsheetId, sheetName) {
+  var ss = openSpreadsheetCached(spreadsheetId);
+  var name = String(sheetName || "").trim();
+  var sheet = name ? ss.getSheetByName(name) : null;
+  if (!sheet) {
+    throw new Error("Sheet not found: " + name + " (spreadsheet: " + spreadsheetId + ")");
+  }
+  return sheet;
+}
+
 function getOrCreateSheet(spreadsheetId, sheetName, headerRow) {
   var ss = openSpreadsheetCached(spreadsheetId);
   var sheet = ss.getSheetByName(sheetName);
