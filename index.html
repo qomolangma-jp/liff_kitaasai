@@ -293,11 +293,22 @@
   </style>
   <style>
     .family-settings { margin-top: 24px; padding: 16px; border: 1px solid #d1fae5; border-radius: 18px; background: #f0fdf4; }
-    .family-settings h2, .family-settings h3 { color: #065f46; }
-    .family-settings__row, .family-child { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .family-settings__row > * { flex: 1; min-width: 120px; }
-    .family-child { justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #d1fae5; }
-    .family-settings button, .family-settings a { min-height: 42px; padding: 9px 12px; border: 0; border-radius: 12px; background: #047857; color: #fff; font: inherit; font-weight: 700; text-align: center; }
+    .family-settings h2, .family-settings h3 { color: #065f46; margin: 0 0 12px; }
+    .family-settings h3 { margin-top: 24px; }
+    .family-settings p { line-height: 1.6; overflow-wrap: anywhere; }
+    .family-settings__field { margin-top: 16px; }
+    .family-settings__field label { margin: 0 0 6px; font-size: 0.9rem; }
+    .family-settings input, .family-settings select { min-width: 0; margin-top: 0; }
+    .family-settings__date { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .family-settings__date select { padding: 13px 6px; }
+    .family-settings__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .family-settings__actions > button { flex: 1 1 120px; }
+    .family-settings button, .family-settings a { min-height: 44px; margin-top: 0; padding: 10px 12px; border: 0; border-radius: 12px; background: #047857; color: #fff; font: inherit; font-weight: 700; text-align: center; }
+    .family-settings a { display: block; margin-top: 16px; text-decoration: none; }
+    .family-child { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid #d1fae5; }
+    .family-child > div { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+    .family-child > button { flex: 1 1 100px; width: auto; }
+    .family-settings [hidden] { display: none; }
     .family-settings [role="alert"] { color: #9a3412; font-weight: 700; }
     .family-settings .family-error { color: #b91c1c; }
   </style>
@@ -396,28 +407,35 @@
       <h2 id="familySettingsTitle">家族・子供会設定</h2>
       <p id="familyMembers" aria-live="polite"></p>
       <p id="familyWarning" role="alert" hidden>世帯内で配布希望が異なります。配布方法を確認してください。</p>
-      <div class="family-settings__row">
-        <button type="button" id="inviteCreate">家族連携コードを発行</button>
-        <input id="inviteCodeOut" type="text" readonly aria-label="発行した家族連携コード">
+      <div class="family-settings__field">
+        <label for="inviteCodeOut">発行した家族連携コード</label>
+        <input id="inviteCodeOut" type="text" readonly>
       </div>
-      <div class="family-settings__row">
+      <div class="family-settings__actions">
+        <button type="button" id="inviteCreate">家族連携コードを発行</button>
+      </div>
+      <div class="family-settings__field">
         <label for="inviteCodeIn">家族から受け取ったコード</label>
         <input id="inviteCodeIn" type="text" autocomplete="off">
+      </div>
+      <div class="family-settings__actions">
         <button type="button" id="inviteJoin">家族を連携</button>
       </div>
       <h3>子供会名簿</h3>
       <div id="childrenList" aria-live="polite"></div>
-      <div class="family-settings__row">
+      <div class="family-settings__field">
         <label for="childName">氏名</label>
         <input id="childName" type="text" maxlength="100">
       </div>
-      <div class="family-settings__row" aria-label="生年月日">
+      <div class="family-settings__field">
         <label for="birthYear">生年月日</label>
-        <select id="birthYear" aria-label="生年月日（年）"></select>
-        <select id="birthMonth" aria-label="生年月日（月）"></select>
-        <select id="birthDay" aria-label="生年月日（日）"></select>
+        <div class="family-settings__date">
+          <select id="birthYear" aria-label="生年月日（年）"></select>
+          <select id="birthMonth" aria-label="生年月日（月）"></select>
+          <select id="birthDay" aria-label="生年月日（日）"></select>
+        </div>
       </div>
-      <div class="family-settings__row">
+      <div class="family-settings__actions">
         <button type="button" id="childSave">子供を追加</button>
         <button type="button" id="childCancel" hidden>編集をキャンセル</button>
       </div>
