@@ -78,7 +78,7 @@
 
 ### 配布・権限・月次
 
-- `role` をカンマで分割し、`班長` は自班のみ、`マスター` は全班を閲覧。班長の他班指定はサーバー側で拒否。本人が管理権限を変更できないようにする。
+- `users` のチェックボックス列 `班長` が真なら自班のみ、`master` が真なら全班を閲覧できる。`役員` のみでは閲覧権限を付与しない。`role` は所属であり権限には使わない。班長の他班指定はサーバー側で拒否し、本人は3列を変更できない。
 - `is_digital` が `"1"` のみスマホのみ・削減対象。`"2"` は紙、`"3"` は両方、空欄は紙あり。全員が `"1"` の世帯のみ1部削減。`"1"` と紙あり・空欄が混在する世帯は紙あり・要確認。
 - 世帯の単位は `family_id`、未設定時は「班＋氏」。氏が空欄かつ世帯IDなしは要確認。
 - 一覧は代表者の氏名・住所・班を表示し、配布不要と要確認を分ける。要確認では配布を省略せず希望を確認する。姓カナまたは住所で並べ替え、マスターには班フィルタを表示する。
@@ -116,7 +116,7 @@
 
 | アクション | 追加入力 | 成功時 `data` |
 |---|---|---|
-| `member_self_get` | なし | 未登録時 `{registered:false}`。登録済み時 `{registered:true, profile:{line_name,name_1st,name_2nd,kana_1st,kana_2nd,group,address,is_digital,role,other,birthday,gender}, can_view_distribution}` |
+| `member_self_get` | なし | 未登録時 `{registered:false}`。登録済み時 `{registered:true, profile:{line_name,name_1st,name_2nd,kana_1st,kana_2nd,group,address,is_digital,role,other,birthday,gender}, staff_roles:{officer,leader,master}, can_view_distribution}`。`staff_roles` は各チェックボックスの真偽値。 |
 | `family_invite_create` | なし | `{invite_code, expires_in_seconds}` |
 | `family_link` | `invite_code` | 連携後の `{members:[{name,is_digital}], preference_mismatch}` |
 | `family_get` | なし | `{members:[{name,is_digital}], preference_mismatch}` |
@@ -134,7 +134,7 @@
 
 ```text
 users:
-created_at, line_id, line_name, name_2nd, name_1st, kana_2nd, kana_1st, group, address, is_digital, can_view_notice, updated_at, role, alert, other, family_id, birthday, gender
+created_at, line_id, line_name, name_2nd, name_1st, kana_2nd, kana_1st, group, address, is_digital, can_view_notice, updated_at, role, alert, other, family_id, birthday, gender, 役員, 班長, master
 
 children:
 child_id, family_id, family_name, group, name, kana, birth_date, updated_by, updated_at
@@ -144,12 +144,13 @@ target_month, confirmed_at, total_reduction, group_1, group_2, group_3, group_4,
 ```
 
 - `birthday`・`birth_date` は日付値または `YYYY-MM-DD` 等の文字列、`target_month` は日付値または `YYYY-MM` の文字列に対応する。セルの表示形式は変更しない。
+- `役員`・`班長`・`master` は標準のチェックボックスとし、真偽値 `TRUE` のみ有効。旧 `role` 内の役職文字列では権限を付与しない。切替前に管理者が既存名簿とチェック状態を照合する。自動移行は行わない。
 - 既存の世帯名同期はバックアップと承認後に管理者が `syncChildrenFamilyNames` を実行する。[GAS運用手順](../GAS/standalone/README.md) のスキップ行と部分更新の注意を確認する。
 - `SHEET_CHILDREN` と `SHEET_DISTRIBUTION_HISTORY` は省略時それぞれ `children` と `distribution_history`。シート名を変更する場合は移植先のプロパティに設定する。
 - `MEMBER_LINE_LOGIN_CHANNEL_ID` は**移植先で使用するLINE LoginチャネルのチャネルID**。アクセストークンを照会し、発行元を確認するために必要。LINE Developersで確認し、他ドメインや移植元の値を無条件に流用しない。移植元は単一チャネルを検証するため、プロフィール・一覧画面で異なるチャネルを使う場合は設計変更が必要。
 - LIFFアプリには `profile` スコープが必要。LIFF IDとエンドポイントURLは移植先の設定に合わせ、ログイン後の遷移先と公開パスを確認する。
 - 通知を使用する場合は移植先の `LINE_CHANNEL_ACCESS_TOKEN`、`DISTRIBUTION_LAUNCH_MESSAGE`、`PUSH_DRY_RUN` を確認する。トークン等を資料・ソース・チャットに貼らない。
-- 移植元の `users` 読み込みでは `created_at`, `line_id`, `line_name`, `name_1st`, `name_2nd`, `kana_1st`, `kana_2nd`, `group`, `address`, `is_digital`, `role`, `other`, `family_id`, `updated_at`, `birthday`, `gender` が必須。列不足はエラーとなる。
+- 移植元の `users` 読み込みでは `created_at`, `line_id`, `line_name`, `name_1st`, `name_2nd`, `kana_1st`, `kana_2nd`, `group`, `address`, `is_digital`, `role`, `other`, `family_id`, `updated_at`, `birthday`, `gender`, `役員`, `班長`, `master` が必須。列不足はエラーとなる。
 
 ## 導入・切替手順
 

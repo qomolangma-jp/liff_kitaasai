@@ -1,7 +1,6 @@
 function distributionRole_(member) {
-  var roles = splitRoles_(member.role);
-  if (roles.indexOf("マスター") >= 0) return "master";
-  if (roles.indexOf("班長") >= 0) return "leader";
+  if (member.master === true) return "master";
+  if (member["班長"] === true) return "leader";
   throw new Error("配布物一覧の閲覧権限がありません。");
 }
 

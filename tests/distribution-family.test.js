@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const memberHeaders = ['created_at', 'line_id', 'line_name', 'name_2nd', 'name_1st', 'kana_2nd', 'kana_1st', 'group', 'address', 'is_digital', 'can_view_notice', 'updated_at', 'role', 'alert', 'other', 'family_id', 'birthday', 'gender'];
+const memberHeaders = ['created_at', 'line_id', 'line_name', 'name_2nd', 'name_1st', 'kana_2nd', 'kana_1st', 'group', 'address', 'is_digital', 'can_view_notice', 'updated_at', 'role', 'alert', 'other', 'family_id', 'birthday', 'gender', '役員', '班長', 'master'];
 const childHeaders = ['child_id', 'family_id', 'family_name', 'group', 'name', 'kana', 'birth_date', 'updated_by', 'updated_at'];
 const historyHeaders = ['target_month', 'confirmed_at', 'total_reduction', ...Array.from({ length: 15 }, (_, i) => `group_${i + 1}`), 'note'];
 
@@ -14,7 +14,7 @@ function row(headers, data) {
 function createEnvironment(users = []) {
   class Sheet {
     constructor(headers, rows = []) {
-      this.rows = [headers, ...rows.map(value => row(headers, value))];
+      this.rows = [headers.slice(), ...rows.map(value => row(headers, value))];
     }
     getLastRow() { return this.rows.length; }
     getDataRange() { return this.getRange(1, 1, this.rows.length, this.rows[0].length); }
@@ -117,12 +117,37 @@ function user(id, group, last, digital, extra = {}) {
 
 {
   const env = createEnvironment([
-    user('leader', '1', '青木', '1', { family_id: 'a', role: '班長' }),
+    user('officer', '1', '青木', '1', { 役員: true }),
+    user('leader', '1', '伊藤', '1', { 班長: true }),
+    user('master', '2', '佐藤', '1', { 役員: true, 班長: true, master: true }),
+    user('revoked', '1', '田中', '1', { role: '役員, 班長, マスター', 役員: false, 班長: false, master: false }),
+    user('text', '1', '鈴木', '1', { 班長: 'TRUE', master: 'TRUE' })
+  ]);
+  const officer = env.context.getMemberSelf_('officer');
+  assert.equal(officer.staff_roles.officer, true);
+  assert.equal(officer.can_view_distribution, false);
+  assert.throws(() => env.context.listDistribution_('officer', {}), /権限/);
+  assert.equal(env.context.getMemberSelf_('leader').can_view_distribution, true);
+  assert.equal(env.context.listDistribution_('leader', {}).role, 'leader');
+  assert.throws(() => env.context.listDistribution_('leader', { group: '2' }), /他班/);
+  assert.equal(env.context.getMemberSelf_('master').staff_roles.master, true);
+  assert.equal(env.context.listDistribution_('master', {}).role, 'master');
+  assert.equal(env.context.listDistribution_('master', { group: '1' }).group, '1');
+  assert.equal(env.context.getMemberSelf_('revoked').can_view_distribution, false);
+  assert.throws(() => env.context.listDistribution_('revoked', {}), /権限/);
+  assert.throws(() => env.context.listDistribution_('text', {}), /権限/);
+  env.sheets.users.rows[0][memberHeaders.indexOf('master')] = 'old_master';
+  assert.throws(() => env.context.getMemberSelf_('leader'), /missing column master/);
+}
+
+{
+  const env = createEnvironment([
+    user('leader', '1', '青木', '1', { family_id: 'a', 班長: true }),
     user('partner', '1', '青木', '3', { family_id: 'a' }),
     user('one', '1', '伊藤', '1'),
     user('two', '1', '伊藤', '1'),
     user('blank', '1', '上田', ''),
-    user('other', '2', '遠藤', '1', { role: 'マスター' })
+    user('other', '2', '遠藤', '1', { master: true })
   ]);
   const list = env.context.listDistribution_('leader', {});
   assert.equal(list.total_reduction, 1);
@@ -163,12 +188,16 @@ function user(id, group, last, digital, extra = {}) {
 }
 
 {
-  const env = createEnvironment([user('a', '1', '山田', '1', { role: '班長, マスター, 公民館' })]);
-  env.context.handleMemberProfileUpsert({ name_1st: '変更', role: '婦人部', family_id: 'forged', can_view_notice: '1' }, 'a');
+  const env = createEnvironment([user('a', '1', '山田', '1', { role: '班長, マスター, 公民館', 役員: true, 班長: true, master: false })]);
+  env.context.handleMemberProfileUpsert({ name_1st: '変更', role: '婦人部', family_id: 'forged', can_view_notice: '1', 役員: false, 班長: false, master: true }, 'a');
   const record = env.context.findMember_(env.context.readMemberTable_(), 'a', true);
   assert.equal(record.role, '班長, マスター, 婦人部');
   assert.equal(record.family_id, '');
   assert.equal(record.can_view_notice, '');
+  assert.equal(record['役員'], true);
+  assert.equal(record['班長'], true);
+  assert.equal(record.master, false);
+  assert.throws(() => env.context.confirmDistributionForUser_('a', { target_month: '2026-12' }), /マスター/);
   assert.throws(() => env.context.handleMemberProfileUpsert({ role: 'マスター' }, 'a'), /Invalid category/);
   assert.throws(() => env.context.saveChild_('a', { name: '子', birth_date: '2025-02-29' }), /正しく/);
   assert.throws(() => env.context.saveChild_('a', { name: '子', birth_date: '2027-01-01' }), /未来/);
@@ -186,14 +215,14 @@ function user(id, group, last, digital, extra = {}) {
 }
 
 {
-  const env = createEnvironment([user('master', '1', '山田', '1', { role: 'マスター' }), user('bad', '', '田中', '1')]);
+  const env = createEnvironment([user('master', '1', '山田', '1', { master: true }), user('bad', '', '田中', '1')]);
   assert.throws(() => env.context.confirmDistributionForUser_('master', { target_month: '2026-12' }), /不正な班/);
   assert.equal(env.sheets.distribution_history.rows.length, 1);
 }
 
 {
   const env = createEnvironment([
-    user('master', '1', '管理', '2', { role: 'マスター' }),
+    user('master', '1', '管理', '2', { master: true }),
     user('one', '1', '田中', '1', { family_id: 'shared' }),
     user('blank', '1', '田中', '', { family_id: 'shared' }),
     user('missing', '1', '', '1')
@@ -207,7 +236,7 @@ function user(id, group, last, digital, extra = {}) {
 }
 
 {
-  const env = createEnvironment([user('leader', '1', '山田', '1', { role: '班長' }), user('other', '2', '田中', '1')]);
+  const env = createEnvironment([user('leader', '1', '山田', '1', { 班長: true }), user('other', '2', '田中', '1')]);
   Object.assign(env.context, {
     normalizeCallbackName: () => '',
     verifyLineAccessToken_: token => token === 'valid' ? 'leader' : '',
@@ -223,7 +252,7 @@ function user(id, group, last, digital, extra = {}) {
 }
 
 {
-  const env = createEnvironment([user('leader', '1', '山田', '1', { role: '班長' })]);
+  const env = createEnvironment([user('leader', '1', '山田', '1', { 班長: true })]);
   env.context.getOrCreateSheet = () => env.sheets.users;
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'GAS', 'standalone', 'services', 'safety_check.gs'), 'utf8'), env.context);
   const result = env.context.handleSafetyCheckRegister({ line_id: 'leader', name: '偽名', group: '2' });

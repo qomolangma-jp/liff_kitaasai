@@ -185,7 +185,7 @@ function splitRoles_(value) {
   return String(value || "").split(",").map(function (v) { return v.trim(); }).filter(Boolean);
 }
 
-function readTable_(sheetName, required, exactName) {
+function readTable_(sheetName, required, exactName, booleanColumns) {
   var sheet = exactName
     ? getSheetOrThrowExact(APP_CONFIG.spreadsheets.member, sheetName)
     : getSheetOrThrow(APP_CONFIG.spreadsheets.member, sheetName);
@@ -200,6 +200,9 @@ function readTable_(sheetName, required, exactName) {
   var rows = values.slice(1).map(function (row, index) {
     var obj = { _row: index + 2 };
     headers.forEach(function (name, col) { obj[String(name).trim().toLowerCase()] = String(row[col] || "").trim(); });
+    (booleanColumns || []).forEach(function (key) {
+      obj[key] = rawValues[index + 1][map[key]] === true;
+    });
     ["birthday", "birth_date", "target_month"].forEach(function (key) {
       if (map[key] !== undefined) {
         var value = rawValues[index + 1][map[key]];
@@ -214,8 +217,9 @@ function readTable_(sheetName, required, exactName) {
 function readMemberTable_() {
   return readTable_(APP_CONFIG.sheets.memberMain, [
     "created_at", "line_id", "line_name", "name_1st", "name_2nd", "kana_1st", "kana_2nd",
-    "group", "address", "is_digital", "role", "other", "family_id", "updated_at", "birthday", "gender"
-  ]);
+    "group", "address", "is_digital", "role", "other", "family_id", "updated_at", "birthday", "gender",
+    "役員", "班長", "master"
+  ], false, ["役員", "班長", "master"]);
 }
 
 function findMember_(table, userId, required) {
@@ -239,8 +243,8 @@ function getMemberSelf_(userId) {
     profile[key] = member[key];
   });
   if (profile.birthday) profile.birthday = normalizeBirthDate_(profile.birthday);
-  var roles = splitRoles_(member.role);
-  return { registered: true, profile: profile, can_view_distribution: roles.indexOf("班長") >= 0 || roles.indexOf("マスター") >= 0 };
+  var staffRoles = { officer: member["役員"], leader: member["班長"], master: member.master };
+  return { registered: true, profile: profile, staff_roles: staffRoles, can_view_distribution: staffRoles.leader || staffRoles.master };
 }
 
 function familyMembers_(table, member) {

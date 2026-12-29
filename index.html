@@ -287,6 +287,7 @@
     }
     .officer-badge.officer { background: linear-gradient(135deg, #059669, #047857); }
     .officer-badge.leader { background: linear-gradient(135deg, #047857, #10b981); }
+    .officer-badge.master { background: linear-gradient(135deg, #a16207, #ca8a04); }
     @media (max-width: 640px) {
       .container { margin: 0; border-radius: 0; min-height: 100vh; }
       .content { padding: 16px 14px 20px; }
@@ -405,8 +406,7 @@
       </div>
 
       <label>所属（複数選択可）</label>
-      <p class="under-label">役員、班長は運営側で設定いたします</p>
-      <div id="officerBadges" class="officer-badges" aria-live="polite"></div>
+      <p class="under-label">所属する団体をタッチしてください</p>
 
       <div class="checkbox-group ver-3">
         <label><input type="checkbox" name="role" value="公民館"> 公民館</label>
@@ -419,6 +419,8 @@
       </div>
 
       <label>その他の所属</label>
+      <p class="under-label">役員、班長、管理者は運営側で設定いたします</p>
+      <div id="officerBadges" class="officer-badges" aria-live="polite"></div>
       <textarea name="other" rows="5" placeholder="例: 体育協会、消防団など"></textarea>
 
       <button type="button" id="submitBtn" onclick="submitData()">登録する</button>
@@ -576,48 +578,20 @@
       syncSelectableLabels();
     }
 
-    function parseOfficerValues(value) {
-      if (!value) {
-        return [];
-      }
-
-      const normalized = String(value)
-        .replace(/\u3000/g, ' ')
-        .trim();
-
-      if (!normalized) {
-        return [];
-      }
-
-      return normalized
-        .split(/[\n\r,、]/)
-        .map(normalizeChoiceValue)
-        .filter(Boolean);
-    }
-
-    function renderOfficerBadges(officerValue) {
+    function renderOfficerBadges(staffRoles) {
       const badgeContainer = document.getElementById('officerBadges');
       if (!badgeContainer) {
         return;
       }
 
-      const values = parseOfficerValues(officerValue);
-      const uniqueValues = Array.from(new Set(values));
-
-      const badgeClassByRole = {
-        '役員': 'officer',
-        '班長': 'leader'
-      };
-
-      const badgesHtml = uniqueValues
-        .map(role => {
-          const roleClass = badgeClassByRole[role];
-          if (!roleClass) {
-            return '';
-          }
-          return `<span class="officer-badge ${roleClass}">${role}</span>`;
-        })
-        .filter(Boolean)
+      const roles = staffRoles || {};
+      const badgesHtml = [
+        ['officer', '役員'],
+        ['leader', '班長'],
+        ['master', '管理者']
+      ]
+        .filter(([key]) => roles[key] === true)
+        .map(([key, label]) => `<span class="officer-badge ${key}">${label}</span>`)
         .join('');
 
       badgeContainer.innerHTML = badgesHtml;
@@ -759,12 +733,12 @@
             }
           });
 
-          renderOfficerBadges(self.profile.role);
+          renderOfficerBadges(self.staff_roles);
           document.getElementById('familySettings').hidden = false;
           document.getElementById('distributionLink').hidden = !self.can_view_distribution;
           await FamilySettings.init(GAS_URL, () => liff.getAccessToken());
         } else {
-          renderOfficerBadges('');
+          renderOfficerBadges(null);
         }
         overlay.classList.remove('visible');
         status.innerText = "";

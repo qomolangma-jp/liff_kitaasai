@@ -76,7 +76,8 @@ required headers prevent profile, family and distribution operations.
 
 - `users`: `created_at`, `line_id`, `line_name`, `name_2nd`, `name_1st`,
   `kana_2nd`, `kana_1st`, `group`, `address`, `is_digital`, `can_view_notice`,
-  `updated_at`, `role`, `alert`, `other`, `family_id`, `birthday`, `gender`.
+  `updated_at`, `role`, `alert`, `other`, `family_id`, `birthday`, `gender`,
+  `役員`, `班長`, `master`.
 - `children`: `child_id`, `family_id`, `family_name`, `group`, `name`, `kana`, `birth_date`,
   `updated_by`, `updated_at`.
 - `distribution_history`: `target_month`, `confirmed_at`, `total_reduction`,
@@ -88,9 +89,16 @@ Dates in `birthday` and `birth_date` may be date cells or `YYYY-MM-DD` /
 The application does not change cell number formats. Profile birthday and
 gender are optional; gender values are `男`, `女`, and `回答しない`. An
 unrecognized existing gender is preserved unless the user selects a new value.
-Set groups to the numbers `1` through `15`. Set the comma-separated `role`
-values `班長` and `マスター` directly in the sheet; users cannot grant these
-roles through the profile form. `MEMBER_LINE_LOGIN_CHANNEL_ID` must match the
+Set groups to the numbers `1` through `15`. The `役員`, `班長` and `master`
+columns must be standard Sheets checkboxes with boolean `TRUE`/`FALSE` values;
+only boolean `TRUE` is enabled. `role` stores affiliations, not permissions.
+`班長` grants access to the member's group; `master` grants access to all
+groups and monthly confirmation; `役員` alone does not grant list access.
+The profile displays all three badges but cannot edit these columns. Old
+`role` text does not grant permissions even if it contains `班長` or
+`マスター`. Before rollout, an administrator must verify the checkbox values
+against the existing roster; this code does not migrate or change them.
+`MEMBER_LINE_LOGIN_CHANNEL_ID` must match the
 LINE Login channel of both LIFF IDs configured in `common/app-config.js`; the
 apps need the `profile` scope. The distribution LIFF currently reuses the
 profile LIFF ID, whose endpoint must be the site's root so that the
