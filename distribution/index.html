@@ -8,23 +8,43 @@
   <script src="../common/app-config.js"></script>
   <script src="../common/family-settings.js"></script>
   <style>
-    .distribution-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
-    .distribution-controls label { display: grid; gap: 4px; font-size: .9rem; }
-    .distribution-controls select, .distribution-controls input, .distribution-controls button { font: inherit; padding: 9px; }
+    *, *::before, *::after { box-sizing: border-box; }
+    body.app-page { margin: 0; color: var(--ink-900); font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .distribution-shell { height: 100vh; height: 100dvh; min-height: 0; max-height: none; }
+    .distribution-shell .app-header__brand { margin-bottom: 0; }
+    .distribution-screen { min-height: 0; }
+    .distribution-loading { position: absolute; inset: 0; z-index: 20; min-height: 0; margin: 0; background: rgba(255, 255, 255, .92); }
+    .distribution-loading p { margin: 0; font-weight: 700; }
+    .distribution-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+    .distribution-controls label { display: grid; flex: 1 1 110px; min-width: 0; gap: 5px; color: var(--ink-700); font-size: .85rem; font-weight: 700; }
+    .distribution-controls select, .distribution-controls input, .distribution-controls button { min-width: 0; min-height: 44px; padding: 9px 10px; border: 1px solid var(--ink-300); border-radius: 10px; font: inherit; font-size: 16px; }
+    .distribution-controls select, .distribution-controls input { width: 100%; background: #fff; color: var(--ink-900); }
+    .distribution-controls button { border-color: var(--brand-700); background: var(--brand-700); color: #fff; font-weight: 700; cursor: pointer; }
+    .distribution-controls button:disabled { opacity: .55; cursor: not-allowed; }
+    .distribution-controls :focus-visible { outline: 3px solid var(--brand-yellow-500); outline-offset: 2px; }
+    .distribution-filter { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.35fr) auto; }
+    .distribution-filter #groupControl[hidden] + label { grid-column: span 2; }
     .distribution-item { margin-top: 12px; }
-    .distribution-item p { margin: 6px 0; }
-    .distribution-item strong { font-size: 1.1rem; color: #065f46; }
-    .distribution-section { margin: 24px 0; }
-    .distribution-section h2 { font-size: 1rem; color: #065f46; }
+    .distribution-item p { margin: 8px 0 0; overflow-wrap: anywhere; }
+    .distribution-item strong { font-size: 1.1rem; color: #065f46; overflow-wrap: anywhere; }
+    .distribution-section { margin: 0 0 20px; }
+    .distribution-section h2 { margin: 0; font-size: 1rem; line-height: 1.5; color: #065f46; }
     .distribution-group { display: inline-block; margin-right: 8px; padding: 3px 9px; border-radius: 999px; background: #d1fae5; color: #065f46; font-weight: 700; }
-    .distribution-demo { padding: 12px; background: #fef9c3; color: #713f12; border-radius: 12px; }
-    .distribution-review { color: #b45309; font-weight: 700; }
-    .distribution-error { color: #b91c1c; white-space: pre-wrap; }
+    .distribution-demo { margin: 0; padding: 12px; background: #fef9c3; color: #713f12; border-radius: 12px; line-height: 1.6; }
+    .distribution-review { color: #b45309; font-weight: 700; line-height: 1.6; }
+    .distribution-error { margin: 1rem; color: #b91c1c; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #summary { margin: 0; color: var(--ink-700); font-weight: 700; }
+    #confirmPanel h2 { margin: 0; font-size: 1rem; color: var(--brand-900); }
+    #confirmPanel p { line-height: 1.6; }
+    #status:empty, #confirmStatus:empty { display: none; }
     [hidden] { display: none !important; }
+    @media (min-width: 641px) {
+      .distribution-shell { height: min(85vh, 900px); }
+    }
   </style>
 </head>
 <body class="app-page">
-  <main class="app-shell app-shell--desktop">
+  <main class="app-shell app-shell--desktop distribution-shell">
     <header class="app-header">
       <div class="app-header__brand">
         <img src="../common/logo_square.jpg" alt="" class="app-header__logo">
@@ -35,12 +55,11 @@
       </div>
     </header>
     <section class="app-toolbar"><div class="app-toolbar__inner"><h1 class="app-toolbar__title">配布物不要者一覧</h1></div></section>
-    <section class="app-screen">
-      <div id="loading" class="app-loading" role="status"><div class="app-loading__spinner"></div><p>読み込み中...</p></div>
+    <section id="screen" class="app-screen distribution-screen" aria-busy="true" inert>
       <p id="status" role="status" aria-live="polite"></p>
       <div id="content" class="app-section" hidden>
         <p id="demoNotice" class="distribution-demo" hidden>サンプル表示です。LINE認証・GAS送信は行いません。月次確定は保存されません。</p>
-        <div class="app-card distribution-controls">
+        <div class="app-card distribution-controls distribution-filter">
           <label id="groupControl" hidden>班
             <select id="group"><option value="">全班</option></select>
           </label>
@@ -63,6 +82,10 @@
         </div>
       </div>
     </section>
+    <div id="loading" class="app-loading distribution-loading" role="status" aria-live="polite">
+      <div class="app-loading__spinner" aria-hidden="true"></div>
+      <p>読み込み中...</p>
+    </div>
   </main>
   <script>
     const config = AppConfig.getRequiredPageConfig('distribution');
@@ -134,9 +157,11 @@
       el('reload').disabled = true;
       el('group').disabled = true;
       el('sort').disabled = true;
-      el('status').textContent = '読み込み中…';
+      el('status').textContent = '';
       el('status').className = '';
       el('loading').hidden = false;
+      el('screen').inert = true;
+      el('screen').setAttribute('aria-busy', 'true');
       try {
         const result = await api('distribution_list', { group: el('group').value, sort: el('sort').value });
         render(result);
@@ -148,6 +173,8 @@
         el('status').textContent = error.message || '取得に失敗しました。';
       } finally {
         el('loading').hidden = true;
+        el('screen').inert = false;
+        el('screen').setAttribute('aria-busy', 'false');
         el('reload').disabled = false;
         el('group').disabled = false;
         el('sort').disabled = false;
@@ -197,6 +224,8 @@
         await load();
       } catch (error) {
         el('loading').hidden = true;
+        el('screen').inert = false;
+        el('screen').setAttribute('aria-busy', 'false');
         el('status').className = 'distribution-error';
         el('status').textContent = error.message || '初期化に失敗しました。';
       }
