@@ -123,7 +123,8 @@
     }
     .radio-group, .checkbox-group { margin-top: 5px; display: flex; gap: 15px 0; flex-wrap: wrap; justify-content: space-between;}
     .radio-group input[type="radio"],
-    .checkbox-group input[type="checkbox"] { display: none; }
+    .checkbox-group input[type="checkbox"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .radio-group label:has(input:focus-visible), .checkbox-group label:has(input:focus-visible) { outline: 3px solid #facc15; outline-offset: 2px; }
     .radio-group label, .checkbox-group label {
       display: inline-flex; align-items: center; justify-content: center;
       padding: 12px 5px; border: 2px solid #e2e8f0; border-radius: 999px;
@@ -133,6 +134,10 @@
       width: 48%; margin-top: 0;
     }
     .checkbox-group.ver-3 label {width: 32%;}
+    .radio-group.ver-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .radio-group.ver-3 label { width: 100%; text-align: center; overflow-wrap: anywhere; }
+    .profile-date { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .profile-date select { padding: 13px 6px; }
     .radio-group label:has(input:checked),
     .checkbox-group label:has(input:checked),
     .radio-group label.is-selected,
@@ -305,8 +310,10 @@
     .family-settings__actions > button { flex: 1 1 120px; }
     .family-settings button, .family-settings a { min-height: 44px; margin-top: 0; padding: 10px 12px; border: 0; border-radius: 12px; background: #047857; color: #fff; font: inherit; font-weight: 700; text-align: center; }
     .family-settings a { display: block; margin-top: 16px; text-decoration: none; }
+    .family-settings #distributionLink { background: #facc15; color: #422006; }
     .family-child { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid #d1fae5; }
     .family-child > div { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+    .family-child p { margin: 4px 0 0; color: #475569; font-size: .9rem; }
     .family-child > button { flex: 1 1 100px; width: auto; }
     .family-settings [hidden] { display: none; }
     .family-settings [role="alert"] { color: #9a3412; font-weight: 700; }
@@ -376,8 +383,22 @@
       <label>住所</label>
       <input type="text" name="address" placeholder="例: 北浅井町1234-5">
 
+      <label>生年月日（任意）</label>
+      <div class="profile-date">
+        <select id="profileBirthYear" aria-label="生年月日（年）"></select>
+        <select id="profileBirthMonth" aria-label="生年月日（月）"></select>
+        <select id="profileBirthDay" aria-label="生年月日（日）"></select>
+      </div>
+      <label>性別（任意）</label>
+      <div class="radio-group ver-3">
+        <label><input type="radio" name="gender" value="男"> 男</label>
+        <label><input type="radio" name="gender" value="女"> 女</label>
+        <label><input type="radio" name="gender" value="回答しない"> 回答しない</label>
+      </div>
+      <p id="genderNotice" class="under-label" hidden></p>
+
       <label>回覧板デジタル配布希望</label>
-      <div class="radio-group">
+      <div id="digitalGroup" class="radio-group ver-3">
         <label><input type="radio" name="is_digital" value="1"> スマホで受け取る</label>
         <label><input type="radio" name="is_digital" value="2"> 紙で受け取る</label>
         <label><input type="radio" name="is_digital" value="3"> 両方で受け取る</label>
@@ -404,9 +425,8 @@
       <div id="status"></div>
     </form>
     <section id="familySettings" class="family-settings" hidden aria-labelledby="familySettingsTitle">
-      <h2 id="familySettingsTitle">家族設定</h2>
-      <!-- <h2 id="familySettingsTitle">家族・子供会設定</h2> -->
-
+      <h2 id="familySettingsTitle">家族・子供会設定</h2>
+      <p>家族の一人がコードを発行して共有し、もう一人が10分以内に入力してください。双方の姓と班が一致している必要があります。</p>
       <p id="familyMembers" aria-live="polite"></p>
       <p id="familyWarning" role="alert" hidden>世帯内で配布希望が異なります。配布方法を確認してください。</p>
       <div class="family-settings__field">
@@ -430,6 +450,10 @@
         <input id="childName" type="text" maxlength="100">
       </div>
       <div class="family-settings__field">
+        <label for="childKana">フリガナ（任意）</label>
+        <input id="childKana" type="text" maxlength="100">
+      </div>
+      <div class="family-settings__field">
         <label for="birthYear">生年月日</label>
         <div class="family-settings__date">
           <select id="birthYear" aria-label="生年月日（年）"></select>
@@ -441,10 +465,8 @@
         <button type="button" id="childSave">子供を追加</button>
         <button type="button" id="childCancel" hidden>編集をキャンセル</button>
       </div>
-      <!-- 
-      -->
       <p id="familyStatus" role="status" aria-live="polite"></p>
-      <a id="distributionLink" href="./distribution/" hidden>配布物削減管理</a>
+      <a id="distributionLink" href="./distribution/" hidden>配布物不要者一覧</a>
     </section>
     </div>
   </div>
@@ -458,6 +480,7 @@
     const PAGE_CONFIG = (window.AppConfig && window.AppConfig.getRequiredPageConfig('profile')) || {};
     const LIFF_ID = PAGE_CONFIG.liffId;
     const GAS_URL = PAGE_CONFIG.gasUrl;
+    let existingGender = '';
 
     async function postMemberRequest(action, fields, token) {
       const response = await fetch(GAS_URL, {
@@ -477,7 +500,27 @@
     }
 
     function isLocalEnvironment() {
-      return window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+      return window.location.protocol === "file:" || window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+    }
+
+    const profileDateIds = ['profileBirthYear', 'profileBirthMonth', 'profileBirthDay'];
+    function setupProfileDate() {
+      profileDateIds.forEach((id, index) => {
+        const select = document.getElementById(id);
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = ['年', '月', '日'][index];
+        select.appendChild(placeholder);
+        const max = index === 0 ? new Date().getFullYear() : index === 1 ? 12 : 31;
+        const min = index === 0 ? 1900 : 1;
+        for (let i = 0; i <= max - min; i++) {
+          const value = index === 0 ? max - i : min + i;
+          const option = document.createElement('option');
+          option.value = index === 0 ? String(value) : String(value).padStart(2, '0');
+          option.textContent = `${value}${['年', '月', '日'][index]}`;
+          select.appendChild(option);
+        }
+      });
     }
 
     function normalizeChoiceValue(value) {
@@ -588,7 +631,7 @@
         }
       });
 
-      const digitalGroup = document.querySelector('.radio-group');
+      const digitalGroup = document.getElementById('digitalGroup');
       if (digitalGroup && document.querySelector('input[name="is_digital"]:checked')) {
         digitalGroup.classList.remove('is-invalid');
       }
@@ -666,16 +709,16 @@
 
     window.onload = async function() {
       const status = document.getElementById('status');
+      setupProfileDate();
+      document.querySelectorAll('.radio-group input, .checkbox-group input').forEach(input => {
+        input.addEventListener('change', syncSelectableLabels);
+      });
       
       if (isLocalEnvironment()) {
         status.innerText = "ローカル環境で起動中...";
         syncSelectableLabels();
         return;
       }
-
-      document.querySelectorAll('.radio-group input, .checkbox-group input').forEach(input => {
-        input.addEventListener('change', syncSelectableLabels);
-      });
 
       showSafetyCheckReminder();
 
@@ -693,6 +736,14 @@
         const self = await postMemberRequest('member_self_get', {}, token);
 
         if (self.registered && self.profile) {
+          existingGender = self.profile.gender || '';
+          if (existingGender && !['男', '女', '回答しない'].includes(existingGender)) {
+            const notice = document.getElementById('genderNotice');
+            notice.hidden = false;
+            notice.textContent = `現在の性別「${existingGender}」は選択肢にないため、新たに選択しない限り保持します。`;
+          }
+          const birthday = (self.profile.birthday || '').split('-');
+          profileDateIds.forEach((id, index) => { document.getElementById(id).value = birthday[index] || ''; });
           Object.keys(self.profile).forEach(key => {
             const elements = document.getElementsByName(key);
             if (elements.length > 0) {
@@ -728,7 +779,7 @@
       const button = document.getElementById('submitBtn');
       const status = document.getElementById('status');
       const form = document.getElementById('profileForm');
-      const digitalGroup = document.querySelector('.radio-group');
+      const digitalGroup = document.getElementById('digitalGroup');
       const isDigitalSelected = Boolean(document.querySelector('input[name="is_digital"]:checked'));
 
       if (!isDigitalSelected) {
@@ -747,6 +798,11 @@
       if (form && !form.reportValidity()) {
         return;
       }
+      const birthParts = profileDateIds.map(id => document.getElementById(id).value);
+      if (birthParts.some(Boolean) && birthParts.some(part => !part)) {
+        showModal({ title: '入力チェック', message: '生年月日は年・月・日をすべて選択してください。', type: 'error' });
+        return;
+      }
 
       button.disabled = true;
       status.innerText = "送信中...";
@@ -761,7 +817,9 @@
         const data = {
           action: 'member_profile_upsert',
           line_name: profile.displayName,
-          liff_token: isLocalEnvironment() ? "LOCAL_TEST_TOKEN" : (liff.getAccessToken() || "")
+          liff_token: isLocalEnvironment() ? "LOCAL_TEST_TOKEN" : (liff.getAccessToken() || ""),
+          birthday: birthParts.join('-').replace(/^--$/, ''),
+          gender: existingGender
         };
 
         const formElements = document.querySelectorAll('input[name], select[name], textarea[name]');
@@ -783,6 +841,9 @@
             data[key] = data[key].join(', ');
           }
         }
+        const expectedGender = data.gender;
+        if (existingGender && !['男', '女', '回答しない'].includes(existingGender) &&
+            !document.querySelector('input[name="gender"]:checked')) delete data.gender;
 
         if (isLocalEnvironment()) {
           await new Promise(resolve => setTimeout(resolve, 1000));
@@ -800,6 +861,10 @@
           const result = await response.json();
           if (!response.ok || result.status !== 'success') {
             throw new Error((result.error && result.error.message) || result.message || `通信エラー (${response.status})`);
+          }
+          const saved = await postMemberRequest('member_self_get', {}, liff.getAccessToken());
+          if (!saved.registered || saved.profile.birthday !== data.birthday || saved.profile.gender !== expectedGender) {
+            throw new Error('生年月日・性別を保存後に確認できませんでした。再読み込みして確認してください。');
           }
           showModal({
             title: '登録完了',

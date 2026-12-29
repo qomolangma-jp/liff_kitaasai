@@ -3,8 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const memberHeaders = ['created_at', 'line_id', 'line_name', 'name_2nd', 'name_1st', 'kana_2nd', 'kana_1st', 'group', 'address', 'is_digital', 'can_view_notice', 'updated_at', 'role', 'alert', 'other', 'family_id'];
-const childHeaders = ['child_id', 'family_id', 'group', 'name', 'birth_date', 'updated_by', 'updated_at'];
+const memberHeaders = ['created_at', 'line_id', 'line_name', 'name_2nd', 'name_1st', 'kana_2nd', 'kana_1st', 'group', 'address', 'is_digital', 'can_view_notice', 'updated_at', 'role', 'alert', 'other', 'family_id', 'birthday', 'gender'];
+const childHeaders = ['child_id', 'family_id', 'family_name', 'group', 'name', 'kana', 'birth_date', 'updated_by', 'updated_at'];
 const historyHeaders = ['target_month', 'confirmed_at', 'total_reduction', ...Array.from({ length: 15 }, (_, i) => `group_${i + 1}`), 'note'];
 
 function row(headers, data) {
@@ -32,7 +32,7 @@ function createEnvironment(users = []) {
           });
         },
         setValue(value) { this.setValues([[value]]); },
-        setNumberFormat() { return this; }
+        setNumberFormat() { throw new Error('Date cell format must not be changed'); }
       };
     }
     appendRow(values) { this.rows.push(values); }
@@ -48,15 +48,18 @@ function createEnvironment(users = []) {
   const context = vm.createContext({
     APP_CONFIG: { spreadsheets: { member: 'member' }, sheets: { memberMain: 'users', children: 'children', distributionHistory: 'distribution_history' } },
     getSheetOrThrow(_id, name) { if (!sheets[name]) throw new Error('Sheet not found'); return sheets[name]; },
+    getSheetOrThrowExact(_id, name) { if (!sheets[name]) throw new Error('Sheet not found'); return sheets[name]; },
     buildHeaderIndexMap(headers) { return Object.fromEntries(headers.map((header, i) => [header.trim().toLowerCase(), i])); },
+    Date,
+    Logger: { log() {} },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     CacheService: { getScriptCache: () => ({ put: (key, value) => cache.set(key, value), get: key => cache.get(key), remove: key => cache.delete(key) }) },
     SpreadsheetApp: { flush() {} },
     Utilities: {
       getUuid: () => `00000000-0000-4000-8000-${String(++uuid).padStart(12, '0')}`,
-      formatDate(_date, _zone, format) {
-        if (format === 'yyyy-MM-dd') return '2026-12-26';
-        if (format === 'yyyy-MM') return '2026-12';
+      formatDate(date, _zone, format) {
+        if (format === 'yyyy-MM-dd') return date.toISOString().slice(0, 10);
+        if (format === 'yyyy-MM') return date.toISOString().slice(0, 7);
         return '2026-12-26 12:00:00';
       }
     }
@@ -65,6 +68,47 @@ function createEnvironment(users = []) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'GAS', 'standalone', 'services', file), 'utf8'), context);
   }
   return { context, sheets };
+}
+
+{
+  const env = createEnvironment([user('a', '1', '山田', '1', { family_id: 'fa', birthday: new Date('2000-02-29T00:00:00Z'), gender: '女' })]);
+  assert.equal(env.context.getMemberSelf_('a').profile.birthday, '2000-02-29');
+  env.context.handleMemberProfileUpsert({ birthday: '2001-03-04', gender: '回答しない' }, 'a');
+  assert.equal(env.context.getMemberSelf_('a').profile.birthday, '2001-03-04');
+  assert.equal(env.context.getMemberSelf_('a').profile.gender, '回答しない');
+  assert.throws(() => env.context.handleMemberProfileUpsert({ birthday: '2001-02-29' }, 'a'), /正しく/);
+  assert.throws(() => env.context.handleMemberProfileUpsert({ gender: 'その他' }, 'a'), /性別/);
+  env.context.handleMemberProfileUpsert({ birthday: '', gender: '' }, 'a');
+  assert.equal(env.context.getMemberSelf_('a').profile.birthday, '');
+  const getSelf = env.context.getMemberSelf_;
+  env.context.getMemberSelf_ = id => {
+    const saved = getSelf(id);
+    saved.profile.gender = '男';
+    return saved;
+  };
+  assert.throws(() => env.context.handleMemberProfileUpsert({ gender: '女' }, 'a'), /保存後の確認/);
+}
+
+{
+  const env = createEnvironment([
+    user('a', '1', '山田', '1', { family_id: 'fa', name_1st: '太郎' }),
+    user('b', '1', '山田', '1', { family_id: 'fa', name_1st: '花子' })
+  ]);
+  env.sheets.children.appendRow(row(childHeaders, { child_id: 'old', family_id: 'fa', name: '子', kana: 'コ', birth_date: new Date('2020-04-02T00:00:00Z') }));
+  assert.equal(env.context.listChildren_('a').children[0].birth_date, '2020-04-02');
+  assert.equal(env.context.listChildren_('a').children[0].kana, 'コ');
+  env.context.saveChild_('a', { child_id: 'old', name: '子', kana: 'コドモ', birth_date: '2020-04-02' });
+  let child = env.sheets.children.rows[1];
+  assert.equal(child[childHeaders.indexOf('family_name')], '山田（太郎・花子）');
+  assert.equal(child[childHeaders.indexOf('kana')], 'コドモ');
+  env.context.handleMemberProfileUpsert({ name_2nd: '佐藤' }, 'b');
+  assert.equal(child[childHeaders.indexOf('family_name')], '山田 太郎・佐藤 花子');
+  child[childHeaders.indexOf('family_name')] = '古い';
+  env.sheets.children.appendRow(row(childHeaders, { child_id: 'orphan', family_id: 'missing', family_name: '残す', name: '子' }));
+  const result = env.context.syncChildrenFamilyNames();
+  assert.equal(result.updated, 1);
+  assert.equal(result.skipped_rows[0], 3);
+  assert.equal(env.sheets.children.rows[2][childHeaders.indexOf('family_name')], '残す');
 }
 
 function user(id, group, last, digital, extra = {}) {
@@ -109,6 +153,7 @@ function user(id, group, last, digital, extra = {}) {
   assert.throws(() => env.context.linkFamily_('outsider', code), /一致/);
   assert.equal(env.context.linkFamily_('a', code).preference_mismatch, true);
   assert.equal(env.context.listChildren_('b').children[0].name, '子');
+  assert.equal(env.sheets.children.rows[1][childHeaders.indexOf('family_name')], '山田（a・b）');
   assert.throws(() => env.context.linkFamily_('a', code), /expired or invalid/);
   env.context.saveChild_('b', { child_id: 'child', name: '子供', birth_date: '2020-04-01' });
   assert.equal(env.context.listChildren_('a').children[0].name, '子供');

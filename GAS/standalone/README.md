@@ -71,18 +71,23 @@ does not erase an existing board.
 ## Household and distribution setup
 
 Before deploying, back up `SS_MEMBER_ID` and prepare these exact headers. Keep
-existing columns and their data; add `family_id` to `users` if missing.
+existing columns and their data; add missing headers before deploying. Missing
+required headers prevent profile, family and distribution operations.
 
 - `users`: `created_at`, `line_id`, `line_name`, `name_2nd`, `name_1st`,
   `kana_2nd`, `kana_1st`, `group`, `address`, `is_digital`, `can_view_notice`,
-  `updated_at`, `role`, `alert`, `other`, `family_id`.
-- `children`: `child_id`, `family_id`, `group`, `name`, `birth_date`,
+  `updated_at`, `role`, `alert`, `other`, `family_id`, `birthday`, `gender`.
+- `children`: `child_id`, `family_id`, `family_name`, `group`, `name`, `kana`, `birth_date`,
   `updated_by`, `updated_at`.
 - `distribution_history`: `target_month`, `confirmed_at`, `total_reduction`,
   `group_1` through `group_15`, `note`.
 
-Create the two new tabs with these headers; they are not created automatically.
-Use text format for `birth_date` (`YYYY-MM-DD`) and `target_month` (`YYYY-MM`).
+Create the two new tabs with these headers if absent; they are not created automatically.
+Dates in `birthday` and `birth_date` may be date cells or `YYYY-MM-DD` /
+`YYYY/MM/DD` strings. `target_month` may be a date cell or `YYYY-MM` string.
+The application does not change cell number formats. Profile birthday and
+gender are optional; gender values are `男`, `女`, and `回答しない`. An
+unrecognized existing gender is preserved unless the user selects a new value.
 Set groups to the numbers `1` through `15`. Set the comma-separated `role`
 values `班長` and `マスター` directly in the sheet; users cannot grant these
 roles through the profile form. `MEMBER_LINE_LOGIN_CHANNEL_ID` must match the
@@ -103,8 +108,8 @@ registration no longer overwrites an existing user and accepts groups 1–15
 `is_digital` is `1` for smartphone only, `2` for paper, `3` for both; an empty
 value means paper. A household counts as one reduction only if every registered
 member is `1`. A mixture of `1` and any other value is shown as needing review
-and is not counted. The displayed count is registered accounts, not necessarily
-all household residents. Records without `family_id` are grouped by group and
+and is not counted. The page separates confirmed reductions from households requiring review; do
+not omit delivery for the latter. Records without `family_id` are grouped by group and
 surname; missing surname requires review. This fallback can combine different
 families with the same surname or separate unlinked members from an existing
 family ID. Verify the roster and link families before relying on counts.
@@ -119,6 +124,22 @@ updated under a script lock. Sheets does not provide a multi-sheet transaction:
 if an operation fails midway, inspect both sheets and reconcile before retrying.
 Changing the group of an account with a family ID requires a sheet administrator
 to update the entire family and its children consistently.
+
+`children.family_name` is derived from the `users` rows sharing `family_id`,
+in sheet order: `山田（太郎・花子）` for a shared surname, otherwise full
+names joined with `・`. It is refreshed on child save, family linking and
+member name changes. `children.kana` is optional. These updates can span
+multiple sheet writes; if an error occurs, inspect and reconcile both sheets.
+
+To synchronize existing rows, first obtain approval and back up the member
+spreadsheet, verify the `users` and `children` headers and family IDs, and
+ensure no one edits the sheets during the operation. In the correct GAS
+project's editor run `syncChildrenFamilyNames` as an authorized administrator.
+Inspect its execution log: `updated` counts changed rows and `skipped_rows`
+lists sheet row numbers without a matching family; their old values are kept.
+Resolve skipped or incomplete member names manually and rerun after checking
+the backup. Failures during writes may leave partial updates; inspect before
+retrying. This function is not invoked automatically or exposed as an API.
 
 Run `installDistributionMonthlyTrigger` once from the GAS editor, authorize it,
 and verify the installed trigger. It schedules `runMonthlyDistributionConfirmation`
@@ -142,7 +163,7 @@ The new actions all use POST JSON with `action` and `liff_token`. They return
 `{ok:true,action,data}` or `{ok:false,action,error:{message,details}}`.
 Actions: `member_self_get`, `family_invite_create`, `family_link` (`invite_code`),
 `family_get`, `children_list`, `children_save` (`child_id` for edits, `name`,
-`birth_date`), `children_delete` (`child_id`), `distribution_list` (optional
+`birth_date`, optional `kana`), `children_delete` (`child_id`), `distribution_list` (optional
 `group`, `sort` = `kana_2nd` or `address`), and `distribution_confirm`
 (`target_month`, optional `note`). Only masters may confirm; leaders can only
 list their own group. Data for another group is never returned to a leader.
@@ -280,6 +301,15 @@ that a required API is unavailable, an `Unknown POST action` response for
 `member_self_get` indicates that the configured URL still serves an older
 router, or points to a different GAS project. Do not fall back to the old
 unauthenticated profile API.
+
+The repository workflow `.github/workflows/deploy-gas.yml` runs `clasp push -f`
+on a `main` push that changes `GAS/`; it updates project source, not the
+published Web App version. Check the target project and obtain approval before
+merging/pushing or deploying; the workflow may affect shared development code.
+Prepare the sheet columns first, then deploy a new version of the existing Web
+App only after approval. Keep the existing URL, LIFF IDs and spreadsheet IDs.
+On localhost, 127.0.0.1 and `file:` the distribution page uses sample data,
+does not authenticate or call GAS, and does not persist monthly confirmation.
 
 ## Library call (container-bound script)
 

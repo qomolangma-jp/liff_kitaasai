@@ -98,7 +98,6 @@ function confirmDistribution_(targetMonth, note) {
     var row = new Array(history.headers.length).fill("");
     columns.forEach(function (key) { row[history.map[key]] = result[key]; });
     var targetRow = history.sheet.getLastRow() + 1;
-    history.sheet.getRange(targetRow, history.map.target_month + 1).setNumberFormat("@");
     history.sheet.getRange(targetRow, 1, 1, row.length).setValues([row]);
     SpreadsheetApp.flush();
     return result;

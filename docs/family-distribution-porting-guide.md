@@ -73,15 +73,15 @@
 
 - 登録済み本人が連携コードを発行し、もう一方が入力する。コードは10分間有効、1回使用。両者の `name_2nd` と `group` の一致が必須。
 - 既存 `family_id` があれば合流し、なければ採番する。2世帯の統合時は既存の世帯員と子供を移行する。双方の配布希望が異なれば画面に注意を表示する。
-- 自分の世帯の子供だけを追加・編集・削除できる。氏名と生年月日を入力し、生年月日は年・月・日で選択。性別は扱わない。
+- 自分の世帯の子供だけを追加・編集・削除できる。氏名と生年月日、任意のフリガナを入力する。子供の性別は扱わない。`children.family_name` は `users.family_id` で照合した世帯員から生成する。
 - 学年は生年月日から日本時間の学校年度で表示し、保存しない。4月1日生まれと4月2日生まれの境界、および3月31日と4月1日の年度切替を確認する。表示は「未就学」「小1〜小6」「中1〜中3」、それ以上は「対象年齢外」。
 
 ### 配布・権限・月次
 
 - `role` をカンマで分割し、`班長` は自班のみ、`マスター` は全班を閲覧。班長の他班指定はサーバー側で拒否。本人が管理権限を変更できないようにする。
 - `is_digital` が `"1"` のみスマホのみ・削減対象。`"2"` は紙、`"3"` は両方、空欄は紙あり。全員が `"1"` の世帯のみ1部削減。`"1"` と紙あり・空欄が混在する世帯は紙あり・要確認。
-- 世帯の単位は `family_id`、未設定時は「班＋氏」。一覧の人数は**登録アカウント数**で、住民全員の人数とは限らない。氏が空欄かつ世帯IDなしは要確認。
-- 一覧は代表者の氏名・住所・登録者数・要確認フラグを表示し、姓カナまたは住所で並べ替える。マスターには班フィルタを表示する。
+- 世帯の単位は `family_id`、未設定時は「班＋氏」。氏が空欄かつ世帯IDなしは要確認。
+- 一覧は代表者の氏名・住所・班を表示し、配布不要と要確認を分ける。要確認では配布を省略せず希望を確認する。姓カナまたは住所で並べ替え、マスターには班フィルタを表示する。
 - 原則、毎月15日に日本時間の当月を確定。手動確定はマスターのみ。1か月につき1回の確定を基本とし、再実行は保存済み結果を返す。月次履歴には合計と1〜15班の数を保存する。
 - 開始通知は既存LINE配信機能を利用し、事前にドライランする。配信失敗時は部分送信の可能性があるため、重複に注意する。
 
@@ -106,7 +106,7 @@
 | [app-config.js](../common/app-config.js) | `distribution` 相当の設定を移植先に追加。移植元のLIFF ID、GAS URLはコピーしない。 |
 | [distribution-family.test.js](../tests/distribution-family.test.js)、[family-settings.test.js](../tests/family-settings.test.js) | 挙動の参考。移植先に合わせたテストとして統合し、既存機能のテストも実行する。 |
 | [GAS運用手順](../GAS/standalone/README.md) | 移植先の実際の設定・互換性・運用方法に合わせて必要な手順を記載する。 |
-| [deploy-gas.yml](../.github/workflows/deploy-gas.yml) | 参考のみ。移植元では `clasp push` に加えて既存デプロイIDへ `clasp deploy` を実行する。移植先のCI構成を確認し、設定・認証情報をコピーしない。 |
+| [deploy-gas.yml](../.github/workflows/deploy-gas.yml) | 参考のみ。移植元では `main` へのGAS変更のpushで `clasp push -f` が実行されるが、公開バージョンは更新されない。移植先のCI構成を確認し、設定・認証情報をコピーしない。 |
 
 `family-settings.js` を流用する場合は、`familySettings`、`familyStatus`、`familyMembers`、`familyWarning`、`childrenList`、`inviteCreate`、`inviteCodeOut`、`inviteCodeIn`、`inviteJoin`、`childName`、`birthYear`、`birthMonth`、`birthDay`、`childSave`、`childCancel` の各IDとイベントの対応を確認してください。既存UIと合わない場合は、同じ挙動になるようにコードを適応させます。
 
@@ -116,12 +116,12 @@
 
 | アクション | 追加入力 | 成功時 `data` |
 |---|---|---|
-| `member_self_get` | なし | 未登録時 `{registered:false}`。登録済み時 `{registered:true, profile:{line_name,name_1st,name_2nd,kana_1st,kana_2nd,group,address,is_digital,role,other}, can_view_distribution}` |
+| `member_self_get` | なし | 未登録時 `{registered:false}`。登録済み時 `{registered:true, profile:{line_name,name_1st,name_2nd,kana_1st,kana_2nd,group,address,is_digital,role,other,birthday,gender}, can_view_distribution}` |
 | `family_invite_create` | なし | `{invite_code, expires_in_seconds}` |
 | `family_link` | `invite_code` | 連携後の `{members:[{name,is_digital}], preference_mismatch}` |
 | `family_get` | なし | `{members:[{name,is_digital}], preference_mismatch}` |
-| `children_list` | なし | `{children:[{child_id,name,birth_date,grade}]}` |
-| `children_save` | `name`, `birth_date`（`YYYY-MM-DD`）、編集時 `child_id` | `{child:{child_id,name,birth_date,grade}}` |
+| `children_list` | なし | `{children:[{child_id,name,kana,birth_date,grade}]}` |
+| `children_save` | `name`, `birth_date`（`YYYY-MM-DD`）、任意 `kana`、編集時 `child_id` | `{child:{child_id,name,kana,birth_date,grade}}` |
 | `children_delete` | `child_id` | `{child_id}` |
 | `distribution_list` | 任意 `group`、`sort`（`kana_2nd` / `address`） | `{role,group,total_reduction,households:[{group,name,kana_2nd,address,member_count,reduction,needs_review}]}`。`role` は `master` / `leader`。 |
 | `distribution_confirm` | `target_month`（`YYYY-MM`）、任意 `note` | `{target_month,confirmed_at,total_reduction,group_1,...,group_15,note,already_confirmed}` |
@@ -134,21 +134,22 @@
 
 ```text
 users:
-created_at, line_id, line_name, name_2nd, name_1st, kana_2nd, kana_1st, group, address, is_digital, can_view_notice, updated_at, role, alert, other, family_id
+created_at, line_id, line_name, name_2nd, name_1st, kana_2nd, kana_1st, group, address, is_digital, can_view_notice, updated_at, role, alert, other, family_id, birthday, gender
 
 children:
-child_id, family_id, group, name, birth_date, updated_by, updated_at
+child_id, family_id, family_name, group, name, kana, birth_date, updated_by, updated_at
 
 distribution_history:
 target_month, confirmed_at, total_reduction, group_1, group_2, group_3, group_4, group_5, group_6, group_7, group_8, group_9, group_10, group_11, group_12, group_13, group_14, group_15, note
 ```
 
-- `birth_date` は `YYYY-MM-DD`、`target_month` は `YYYY-MM` の文字列として扱う。移植元はこの2列への書き込み時にテキスト形式を指定する。
+- `birthday`・`birth_date` は日付値または `YYYY-MM-DD` 等の文字列、`target_month` は日付値または `YYYY-MM` の文字列に対応する。セルの表示形式は変更しない。
+- 既存の世帯名同期はバックアップと承認後に管理者が `syncChildrenFamilyNames` を実行する。[GAS運用手順](../GAS/standalone/README.md) のスキップ行と部分更新の注意を確認する。
 - `SHEET_CHILDREN` と `SHEET_DISTRIBUTION_HISTORY` は省略時それぞれ `children` と `distribution_history`。シート名を変更する場合は移植先のプロパティに設定する。
 - `MEMBER_LINE_LOGIN_CHANNEL_ID` は**移植先で使用するLINE LoginチャネルのチャネルID**。アクセストークンを照会し、発行元を確認するために必要。LINE Developersで確認し、他ドメインや移植元の値を無条件に流用しない。移植元は単一チャネルを検証するため、プロフィール・一覧画面で異なるチャネルを使う場合は設計変更が必要。
 - LIFFアプリには `profile` スコープが必要。LIFF IDとエンドポイントURLは移植先の設定に合わせ、ログイン後の遷移先と公開パスを確認する。
 - 通知を使用する場合は移植先の `LINE_CHANNEL_ACCESS_TOKEN`、`DISTRIBUTION_LAUNCH_MESSAGE`、`PUSH_DRY_RUN` を確認する。トークン等を資料・ソース・チャットに貼らない。
-- 移植元の `users` 読み込みでは `created_at`, `line_id`, `line_name`, `name_1st`, `name_2nd`, `kana_1st`, `kana_2nd`, `group`, `address`, `is_digital`, `role`, `other`, `family_id`, `updated_at` が必須。列不足はエラーとなる。
+- 移植元の `users` 読み込みでは `created_at`, `line_id`, `line_name`, `name_1st`, `name_2nd`, `kana_1st`, `kana_2nd`, `group`, `address`, `is_digital`, `role`, `other`, `family_id`, `updated_at`, `birthday`, `gender` が必須。列不足はエラーとなる。
 
 ## 導入・切替手順
 
@@ -156,7 +157,7 @@ target_month, confirmed_at, total_reduction, group_1, group_2, group_3, group_4,
 2. テスト用のGAS・シート・LINE設定を準備し、架空データだけで先に動作確認する。必要な新列・新シートを作成し、既存データの班表記と権限を確認する。
 3. 移植先に合ったLINE LoginチャネルIDなどをスクリプトプロパティに設定する。秘密情報はログ・コミットに含めない。
 4. 既存GASの変更箇所を統合し、LIFFを含むすべての利用元の影響を確認する。特に旧プロフィールGET停止と保存方式変更の切替順序を決める。
-5. Webアプリを公開する場合は、対象GASプロジェクトとデプロイIDを確認し、既存Webアプリの新バージョンをデプロイする。`clasp push` だけでは既存 `/exec` の公開バージョンは更新されない。移植元の現在のワークフローは push 後に `clasp deploy -i` を実行するが、共有GASでは全利用元に影響するため流用前に確認する。
+5. Webアプリを公開する場合は、対象GASプロジェクトとデプロイIDを確認し、承認後に既存Webアプリの新バージョンをデプロイする。`clasp push` だけでは既存 `/exec` の公開バージョンは更新されない。共有GASでは全利用元への影響を確認する。
 6. 設定された移植先GAS URLとLIFF endpointを確認し、テストアカウントで実機検証後、フロントエンドを公開する。新旧の契約が不整合となる切替期間に注意する。
 7. 15日の自動確定を利用する場合、GASエディタで `installDistributionMonthlyTrigger` を1回実行し、実行アカウント・トリガー・タイムゾーン・失敗通知を確認する。共有GAS/名簿では既存トリガーと重複させない。
 8. 開始通知は、対象・文面・予算・送信可能なLINE公式アカウントを確認し、`PUSH_DRY_RUN=true` で件数を確認する。実送信は利用者の承認後に行う。

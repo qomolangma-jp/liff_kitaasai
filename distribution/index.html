@@ -3,9 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>配布物削減管理</title>
+  <title>配布物不要者一覧</title>
   <link rel="stylesheet" href="../common/app-shell.css">
-  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="../common/app-config.js"></script>
   <script src="../common/family-settings.js"></script>
   <style>
@@ -14,6 +13,11 @@
     .distribution-controls select, .distribution-controls input, .distribution-controls button { font: inherit; padding: 9px; }
     .distribution-item { margin-top: 12px; }
     .distribution-item p { margin: 6px 0; }
+    .distribution-item strong { font-size: 1.1rem; color: #065f46; }
+    .distribution-section { margin: 24px 0; }
+    .distribution-section h2 { font-size: 1rem; color: #065f46; }
+    .distribution-group { display: inline-block; margin-right: 8px; padding: 3px 9px; border-radius: 999px; background: #d1fae5; color: #065f46; font-weight: 700; }
+    .distribution-demo { padding: 12px; background: #fef9c3; color: #713f12; border-radius: 12px; }
     .distribution-review { color: #b45309; font-weight: 700; }
     .distribution-error { color: #b91c1c; white-space: pre-wrap; }
     [hidden] { display: none !important; }
@@ -30,10 +34,12 @@
         </div>
       </div>
     </header>
-    <section class="app-toolbar"><div class="app-toolbar__inner"><h1 class="app-toolbar__title">配布物削減管理</h1></div></section>
+    <section class="app-toolbar"><div class="app-toolbar__inner"><h1 class="app-toolbar__title">配布物不要者一覧</h1></div></section>
     <section class="app-screen">
-      <p id="status" role="status" aria-live="polite">認証を確認しています…</p>
+      <div id="loading" class="app-loading" role="status"><div class="app-loading__spinner"></div><p>読み込み中...</p></div>
+      <p id="status" role="status" aria-live="polite"></p>
       <div id="content" class="app-section" hidden>
+        <p id="demoNotice" class="distribution-demo" hidden>サンプル表示です。LINE認証・GAS送信は行いません。月次確定は保存されません。</p>
         <div class="app-card distribution-controls">
           <label id="groupControl" hidden>班
             <select id="group"><option value="">全班</option></select>
@@ -61,7 +67,19 @@
   <script>
     const config = AppConfig.getRequiredPageConfig('distribution');
     const el = id => document.getElementById(id);
-    const api = (action, fields) => FamilySettings.request(config.gasUrl, liff.getAccessToken(), action, fields);
+    const isLocal = location.protocol === 'file:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const samples = [
+      { group: '1', name: '山田 太郎', kana_2nd: 'ヤマダ', address: '北浅井町123', needs_review: false },
+      { group: '2', name: '佐藤 花子', kana_2nd: 'サトウ', address: '北浅井町456', needs_review: false },
+      { group: '1', name: '田中 一郎', kana_2nd: 'タナカ', address: '北浅井町789', needs_review: true }
+    ];
+    const api = (action, fields) => {
+      if (!isLocal) return FamilySettings.request(config.gasUrl, liff.getAccessToken(), action, fields);
+      if (action === 'distribution_confirm') return Promise.resolve({ target_month: fields.target_month, total_reduction: samples.filter(item => !item.needs_review).length });
+      const households = samples.filter(item => !fields.group || item.group === fields.group).slice()
+        .sort((a, b) => a[fields.sort].localeCompare(b[fields.sort], 'ja') || a.name.localeCompare(b.name, 'ja'));
+      return Promise.resolve({ role: 'master', households, total_reduction: households.filter(item => !item.needs_review).length });
+    };
 
     for (let group = 1; group <= 15; group++) {
       const option = document.createElement('option');
@@ -73,26 +91,43 @@
     function render(data) {
       el('groupControl').hidden = data.role !== 'master';
       el('confirmPanel').hidden = data.role !== 'master';
-      el('summary').textContent = `削減 ${data.total_reduction} 世帯（登録アカウント数を表示）`;
+      el('summary').textContent = `表示 ${data.households.length} 世帯`;
       const list = el('households');
       list.replaceChildren();
-      if (!data.households.length) {
-        list.textContent = '該当する世帯はありません。';
-        return;
-      }
-      data.households.forEach(household => {
+      function section(title, rows, review) {
+        const container = document.createElement('section');
+        container.className = 'distribution-section';
+        const heading = document.createElement('h2');
+        heading.textContent = `${title}（${rows.length}世帯）`;
+        container.appendChild(heading);
+        if (review) {
+          const warning = document.createElement('p');
+          warning.className = 'distribution-review';
+          warning.textContent = '配布を省略せず、配布希望を確認してください。';
+          container.appendChild(warning);
+        }
+        if (!rows.length) {
+          const empty = document.createElement('p');
+          empty.textContent = '該当する世帯はありません。';
+          container.appendChild(empty);
+        }
+        rows.forEach(household => {
         const card = document.createElement('article');
         card.className = 'app-card distribution-item';
+        const group = document.createElement('span');
+        group.className = 'distribution-group';
+        group.textContent = `${household.group}班`;
         const heading = document.createElement('strong');
-        heading.textContent = `${household.group}班 ${household.name || '氏名未設定'}`;
+        heading.textContent = household.name || '氏名未設定';
         const address = document.createElement('p');
-        address.textContent = `住所: ${household.address || '未設定'} / 登録アカウント: ${household.member_count}人`;
-        const flag = document.createElement('p');
-        flag.textContent = household.needs_review ? '要確認（紙配布あり）' : '紙不要（削減1部）';
-        if (household.needs_review) flag.className = 'distribution-review';
-        card.append(heading, address, flag);
-        list.appendChild(card);
-      });
+        address.textContent = `住所: ${household.address || '未設定'}`;
+        card.append(group, heading, address);
+        container.appendChild(card);
+        });
+        list.appendChild(container);
+      }
+      section('配布に行かなくてよい世帯', data.households.filter(item => !item.needs_review), false);
+      section('要確認の世帯', data.households.filter(item => item.needs_review), true);
     }
 
     async function load() {
@@ -101,6 +136,7 @@
       el('sort').disabled = true;
       el('status').textContent = '読み込み中…';
       el('status').className = '';
+      el('loading').hidden = false;
       try {
         const result = await api('distribution_list', { group: el('group').value, sort: el('sort').value });
         render(result);
@@ -111,6 +147,7 @@
         el('status').className = 'distribution-error';
         el('status').textContent = error.message || '取得に失敗しました。';
       } finally {
+        el('loading').hidden = true;
         el('reload').disabled = false;
         el('group').disabled = false;
         el('sort').disabled = false;
@@ -127,7 +164,7 @@
       try {
         const result = await api('distribution_confirm', { target_month: month, note: el('note').value });
         el('confirmStatus').className = '';
-        el('confirmStatus').textContent = `${result.target_month}: ${result.total_reduction}部${result.already_confirmed ? '（確定済み）' : 'を確定しました'}`;
+        el('confirmStatus').textContent = isLocal ? `${result.target_month}: サンプルのため保存されません。` : `${result.target_month}: ${result.total_reduction}部${result.already_confirmed ? '（確定済み）' : 'を確定しました'}`;
       } catch (error) {
         el('confirmStatus').className = 'distribution-error';
         el('confirmStatus').textContent = error.message || '確定に失敗しました。';
@@ -140,6 +177,18 @@
       try {
         const parts = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
         el('month').value = `${parts.find(part => part.type === 'year').value}-${parts.find(part => part.type === 'month').value}`;
+        if (isLocal) {
+          el('demoNotice').hidden = false;
+          await load();
+          return;
+        }
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
+          script.onload = resolve;
+          script.onerror = () => reject(new Error('LINE SDKを読み込めませんでした。'));
+          document.head.appendChild(script);
+        });
         await liff.init({ liffId: config.liffId });
         if (!liff.isLoggedIn()) {
           liff.login({ redirectUri: window.location.href });
@@ -147,6 +196,7 @@
         }
         await load();
       } catch (error) {
+        el('loading').hidden = true;
         el('status').className = 'distribution-error';
         el('status').textContent = error.message || '初期化に失敗しました。';
       }
