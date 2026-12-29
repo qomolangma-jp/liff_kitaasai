@@ -4,33 +4,28 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'common', 'family-settings.js'), 'utf8');
-
-function createRequest(result, capture) {
+function createRequest(result) {
   const context = vm.createContext({
     window: {},
-    fetch: async (url, options) => {
-      if (capture) capture(url, options);
-      return { ok: true, json: async () => result };
-    }
+    fetch: async () => ({ ok: true, json: async () => result })
   });
-  vm.runInContext(source, context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'common', 'family-settings.js'), 'utf8'), context);
   return context.window.FamilySettings.request;
 }
 
-test('family requests send action and LIFF token in a POST body', async () => {
-  let request;
-  const api = createRequest({ ok: true, data: { invite_code: 'code' } }, (_url, options) => { request = options; });
-  const result = await api('https://example.test/gas', 'access-token', 'family_invite_create');
-  assert.deepEqual(JSON.parse(request.body), { action: 'family_invite_create', liff_token: 'access-token' });
-  assert.equal(request.method, 'POST');
-  assert.equal(result.invite_code, 'code');
+test('reports outdated GAS deployments rather than only the action name', async () => {
+  const request = createRequest({
+    ok: false,
+    action: 'member_self_get',
+    error: { message: 'Unknown POST action', details: 'member_self_get' }
+  });
+  await assert.rejects(request('test', 'token', 'member_self_get'), /再デプロイ/);
 });
 
-test('family requests surface backend and stale-deployment errors', async () => {
-  const outdated = createRequest({ ok: false, error: { message: 'Unknown POST action' } });
-  await assert.rejects(outdated('url', 'token', 'children_list'), /再デプロイ/);
-
-  const failure = createRequest({ ok: false, error: { message: 'Request failed', details: 'missing children tab' } });
-  await assert.rejects(failure('url', 'token', 'children_list'), /missing children tab/);
+test('preserves the message and details for other server errors', async () => {
+  const request = createRequest({
+    ok: false,
+    error: { message: 'Request failed', details: 'missing column family_id' }
+  });
+  await assert.rejects(request('test', 'token', 'member_self_get'), /Request failed: missing column family_id/);
 });

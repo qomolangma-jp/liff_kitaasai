@@ -47,35 +47,27 @@ function syncPublicViewBoard() {
     var now = new Date();
     var tz = "Asia/Tokyo";
 
-    // 1. 住民名簿マスタの読み込み
+    // 1. 住民名簿マスタの読み込み (高速な getValues を使用)
     var memberSs = SpreadsheetApp.openById(memberSsId);
-    var memberSheetNames = [memberSheetName, "users", "名簿", "住民名簿", "members"];
-    var memberSheet = null;
-    for (var sheetIdx = 0; sheetIdx < memberSheetNames.length; sheetIdx++) {
-      memberSheet = memberSs.getSheetByName(memberSheetNames[sheetIdx]);
-      if (memberSheet) break;
-    }
+    var memberSheet = memberSs.getSheetByName(memberSheetName) || memberSs.getSheetByName("名簿");
     if (!memberSheet) {
-      throw new Error("名簿シートが見つかりません: " + memberSheetNames.join(", "));
+      throw new Error("名簿シートが見つかりません: " + memberSheetName);
     }
 
-    // 数値や真偽値をセルに表示されている文字列として扱い、運用シートとの差を吸収する。
-    var memberValues = memberSheet.getDataRange().getDisplayValues();
-    var memberHeaders = memberValues.length > 0 ? vbBuildHeaderMap_(memberValues[0]) : {};
-
-    var idCol = vbFindHeader_(memberHeaders, ["line_id", "user_id", "line_user_id", "uid", "line id"]);
-    var lnCol = vbFindHeader_(memberHeaders, ["name_2nd", "last_name", "surname", "姓"]);
-    var fnCol = vbFindHeader_(memberHeaders, ["name_1st", "first_name", "given_name", "名"]);
-    var nameCol = vbFindHeader_(memberHeaders, ["name", "full_name", "full name", "氏名"]);
-    var groupCol = vbFindHeader_(memberHeaders, ["group", "group_name", "班", "班名"]);
-    var statusCol = vbFindHeader_(memberHeaders, ["status", "member_status", "状態"]);
-    var noticeCol = vbFindHeader_(memberHeaders, ["can_view_notice", "notice_access", "回覧閲覧可", "回覧許可"]);
-    var digitalCol = vbFindHeader_(memberHeaders, ["is_digital", "digital_preference", "delivery_method", "配布希望"]);
-
-    if (idCol === undefined && lnCol === undefined && fnCol === undefined && nameCol === undefined) {
-      throw new Error("名簿シートに利用者IDまたは氏名列が見つかりません: " + memberSheet.getName()
-        + " (必要: line_id / user_id / name_2nd / name_1st / name)");
+    var memberValues = memberSheet.getDataRange().getValues();
+    if (memberValues.length <= 1) {
+      throw new Error("名簿に住民データがありません。既存の閲覧状況一覧は変更しません");
     }
+
+    var mHeaders = vbBuildHeaderMap_(memberValues[0]);
+    var idCol = mHeaders["line_id"] !== undefined ? mHeaders["line_id"] : mHeaders["user_id"];
+    var lnCol = mHeaders["name_2nd"];
+    var fnCol = mHeaders["name_1st"];
+    var nameCol = mHeaders["name"];
+    var groupCol = mHeaders["group"];
+    var statusCol = mHeaders["status"];
+    var noticeCol = mHeaders["can_view_notice"];
+    var digitalCol = mHeaders["is_digital"];
 
     var members = [];
     var memberMap = {};
@@ -120,6 +112,10 @@ function syncPublicViewBoard() {
       }
     }
 
+    if (members.length === 0) {
+      throw new Error("有効な住民データがありません。既存の閲覧状況一覧は変更しません");
+    }
+
     // 2. アクセスログの読み込み (getValues により大幅高速化)
     var noticeSs = SpreadsheetApp.openById(noticeSsId);
     var logSheet = noticeSs.getSheetByName(logSheetName);
@@ -127,7 +123,7 @@ function syncPublicViewBoard() {
       throw new Error("ログシートが見つかりません: " + logSheetName);
     }
 
-    var logValues = logSheet.getDataRange().getDisplayValues();
+    var logValues = logSheet.getDataRange().getValues();
     var lHeaders = logValues.length > 0 ? vbBuildHeaderMap_(logValues[0]) : {};
 
     var tsIdx = lHeaders["timestamp"];
@@ -146,7 +142,7 @@ function syncPublicViewBoard() {
         if (!tsParts) continue;
 
         var actType = String(lr[actIdx] || "").trim();
-        var itemLabel = lblIdx !== undefined ? String(lr[lblIdx] || "").trim() : "";
+        var itemLabel = lblIdx !== undefined ? String(lblIdx !== undefined ? lr[lblIdx] : "").trim() : "";
 
         if (actType === "item_redirect") continue;
 
@@ -203,7 +199,7 @@ function syncPublicViewBoard() {
     // 4. データ行の組み立て
     var outputHeader = [
       "班", "氏名", "区分", "配布希望", "状況判定",
-      "最終チェック日時", "最終安否確認", "最終回覧閲覧", "経過日数", "最新の操作内容",
+      "最終安否確認", "最終回覧閲覧", "経過日数", "最新の操作内容",
       "履歴1（最新）", "履歴2", "履歴3", "履歴4", "履歴5"
     ];
 
@@ -237,7 +233,6 @@ function syncPublicViewBoard() {
 
       var safetyStr = m.lastSafetyParts ? m.lastSafetyParts.display : "-";
       var noticeStr = m.lastNoticeParts ? m.lastNoticeParts.display : "-";
-      var latestStr = m.lastAnyParts ? m.lastAnyParts.display : "-";
 
       var h1 = m.history[0] ? m.history[0].text : "-";
       var h2 = m.history[1] ? m.history[1].text : "-";
@@ -247,7 +242,7 @@ function syncPublicViewBoard() {
 
       dataRows.push([
         m.group, m.name, m.roleLabel, m.digitalLabel, badge,
-        latestStr, safetyStr, noticeStr, elapsedDays, m.lastActionDesc,
+        safetyStr, noticeStr, elapsedDays, m.lastActionDesc,
         h1, h2, h3, h4, h5
       ]);
     });
@@ -263,32 +258,36 @@ function syncPublicViewBoard() {
       viewSheet.getRange(1, 1, 1, outputHeader.length).setValues([outputHeader]);
       viewSheet.setFrozenRows(1);
       viewSheet.setFrozenColumns(2);
-    } else {
-      viewSheet.getRange(1, 1, 1, outputHeader.length).setValues([outputHeader]);
+    }
+
+    var headerWidth = Math.min(viewSheet.getMaxColumns(), outputHeader.length + 1);
+    var existingHeader = viewSheet.getRange(1, 1, 1, headerWidth).getDisplayValues()[0];
+    var hasLastCheckColumn = existingHeader[5] === "最終チェック日時";
+    var expectedHeader = outputHeader.slice();
+    if (hasLastCheckColumn) {
+      expectedHeader.splice(5, 0, "最終チェック日時");
+      dataRows.forEach(function (row, index) {
+        row.splice(5, 0, members[index].lastAnyParts ? members[index].lastAnyParts.display : "-");
+      });
+    }
+    for (var col = 0; col < expectedHeader.length; col++) {
+      if (String(existingHeader[col] || "").trim() !== expectedHeader[col]) {
+        throw new Error("閲覧状況一覧の見出しが一致しません: " + (col + 1) + "列目");
+      }
     }
 
     var existingLastRow = viewSheet.getLastRow();
-    if (existingLastRow >= 2) {
-      viewSheet.getRange(2, 1, existingLastRow - 1, outputHeader.length).clearContent();
+    viewSheet.getRange(2, 6, dataRows.length, hasLastCheckColumn ? 3 : 2).setNumberFormat("@");
+    viewSheet.getRange(2, hasLastCheckColumn ? 11 : 10, dataRows.length, 5).setNumberFormat("@");
+    viewSheet.getRange(2, 1, dataRows.length, expectedHeader.length).setValues(dataRows);
+    SpreadsheetApp.flush();
+    if (existingLastRow > dataRows.length + 1) {
+      viewSheet.getRange(dataRows.length + 2, 1, existingLastRow - dataRows.length - 1, expectedHeader.length).clearContent();
     }
-
-    if (dataRows.length > 0) {
-      // Sheetsの列操作制約に合わせ、各列を個別にプレーンテキスト書式へ設定する。
-      var textColumns = [6, 7, 8, 11, 12, 13, 14, 15];
-      for (var textColIdx = 0; textColIdx < textColumns.length; textColIdx++) {
-        viewSheet.getRange(2, textColumns[textColIdx], dataRows.length, 1).setNumberFormat("@");
-      }
-      viewSheet.getRange(2, 1, dataRows.length, outputHeader.length).setValues(dataRows);
-    }
-
-    var syncStatus = members.length > 0 || memberValues.length <= 1 ? "success" : "warning";
 
     return {
-      status: syncStatus,
-      reason: syncStatus === "warning" ? "no_output_members" : undefined,
+      status: "success",
       member_count: members.length,
-      source_member_rows: Math.max(0, memberValues.length - 1),
-      member_sheet: memberSheet.getName(),
       updated_at: Utilities.formatDate(now, tz, "yyyy/MM/dd HH:mm:ss")
     };
   } catch (err) {
@@ -346,14 +345,6 @@ function vbBuildHeaderMap_(headers) {
     map[String(headers[i] || "").trim().toLowerCase()] = i;
   }
   return map;
-}
-
-function vbFindHeader_(headerMap, candidates) {
-  for (var i = 0; i < candidates.length; i++) {
-    var key = String(candidates[i] || "").trim().toLowerCase();
-    if (headerMap[key] !== undefined) return headerMap[key];
-  }
-  return undefined;
 }
 
 function vbIsTrueFlag_(val) {
